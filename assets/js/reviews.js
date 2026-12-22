@@ -1,4 +1,4 @@
-/* Zenith — reviews page. Uses the site-wide Discord login (ZenithAuth) and the bot's /api/reviews. */
+/* Zenith: reviews page. Uses the site-wide Discord login (ZenithAuth) and the bot's /api/reviews. */
 (function () {
   "use strict";
 

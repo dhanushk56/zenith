@@ -1,4 +1,4 @@
-/* Zenith — shared site behaviour (nav, reveal, stats, toasts) */
+/* Zenith: shared site behaviour (nav, reveal, stats, toasts) */
 (function () {
   "use strict";
 

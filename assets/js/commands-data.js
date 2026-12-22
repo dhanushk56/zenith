@@ -1,5 +1,5 @@
 // Generated from the Zenith bot cogs (slash command tree + prefix hints).
-// Part 1 of 2 — the rest is in commands-data-2.js.
+// Part 1 of 2, the rest is in commands-data-2.js.
 window.ZENITH_CATEGORIES = ["Moderation","Security","Tickets & Apps","Server Setup","Community","Economy","Leveling","Notifications","Utility","Premium"];
 window.ZENITH_COMMANDS = [
 {"n":"mod ban","d":"Ban a member","c":"Moderation","p":"ban"},

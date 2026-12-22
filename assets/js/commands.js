@@ -1,4 +1,4 @@
-/* Zenith — commands browser (search, category filter, show more) */
+/* Zenith: commands browser (search, category filter, show more) */
 (function () {
   "use strict";
 

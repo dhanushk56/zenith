@@ -1,4 +1,4 @@
-/* Zenith — server dashboard. Uses the site-wide Discord login (ZenithAuth). */
+/* Zenith: server dashboard. Uses the site-wide Discord login (ZenithAuth). */
 (function () {
   "use strict";
 
@@ -66,7 +66,7 @@
   };
   const formatNumber = (value) => {
     const number = Number(value);
-    return Number.isFinite(number) ? number.toLocaleString("en-US") : "—";
+    return Number.isFinite(number) ? number.toLocaleString("en-US") : "N/A";
   };
   const channelName = (settings, id) => {
     if (!id) return null;
@@ -486,7 +486,7 @@
 
   /* -------------------------------------------------------- form fragments */
   function selectField(id, label, selected, settings, hint) {
-    const options = ['<option value="">— Not set —</option>']
+    const options = ['<option value="">Not set</option>']
       .concat(
         (settings.channels || []).map(
           (channel) =>
@@ -531,7 +531,7 @@
   function saveActions(label) {
     return (
       `<div class="form-actions"><button type="submit" class="btn btn-primary">${icon("check")} ${esc(label)}</button>` +
-      '<span class="field-hint">Saved through <code>POST /api/guilds/{id}/settings</code></span></div>'
+      '</div>'
     );
   }
 

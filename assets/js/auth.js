@@ -1,4 +1,4 @@
-/* Zenith — global Discord login.
+/* Zenith: global Discord login.
    One session is shared by the navbar, the dashboard and the reviews page.
    OAuth is handled by the bot: /api/auth/discord -> /auth#oauth_token=... */
 (function () {
