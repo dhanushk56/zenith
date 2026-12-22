@@ -15,7 +15,7 @@
 
   let rating = 5;
   let reviews = [];
-  let remote = null; // {base, secret, userId} when a dashboard session is active
+  let remote = null; // {base, token, userId} when a dashboard session is active
 
   /* --------------------------------------------------------------- helpers */
   function starsHtml(value, size = "") {
@@ -50,7 +50,7 @@
   function demoSession() {
     try {
       const saved = JSON.parse(sessionStorage.getItem("zenith_dash") || "null");
-      if (saved && saved.base && saved.secret && saved.userId) return saved;
+      if (saved && saved.base && saved.token && saved.userId) return saved;
     } catch (_) {}
     return null;
   }
@@ -146,12 +146,12 @@
     try {
       if (remote) {
         const review = {
-          userId: String(remote.userId), username, rating,
+          user_id: String(remote.userId), username, rating,
           text, avatar: null,
         };
         const res = await fetch(remote.base + "/api/reviews", {
           method: "POST",
-          headers: { "content-type": "application/json", "x-api-secret": remote.secret },
+          headers: { "content-type": "application/json", Authorization: "Bearer " + remote.token },
           body: JSON.stringify(review),
         });
         if (!res.ok) {
@@ -187,7 +187,7 @@
     const saved = demoSession();
     if (saved) {
       try {
-        const res = await fetch(saved.base + "/api/reviews", { headers: { "x-api-secret": saved.secret } });
+        const res = await fetch(saved.base + "/api/reviews", { headers: { Authorization: "Bearer " + saved.token } });
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {
@@ -201,7 +201,7 @@
       } catch (_) { /* fall through to demo mode */ }
     }
     reviews = readDemo();
-    el.note.textContent = "Demo mode: reviews are stored in this browser only. Connect the dashboard API to share reviews through your bot.";
+    el.note.textContent = "Demo mode: reviews are stored in this browser only. Sign in on the Dashboard page to share reviews through your bot.";
     renderAll();
   }
 

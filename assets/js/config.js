@@ -11,9 +11,7 @@ window.ZENITH = {
   supportUrl: "https://discord.gg/sEJ6FwHGJw",
 
   // Optional: base URL of the bot's dashboard API (main.py -> ws_app, Config.WEB_PORT = 19135).
-  // Example: "https://bot.example.com:19135". Leave empty to run the site in demo mode.
-  apiBase: "",
-
-  // Optional: prefill the Discord user ID on the dashboard connect form.
-  defaultUserId: ""
+  // The dashboard uses it for "Login with Discord" (OAuth2) and the home page uses it for /api/status.
+  // Example: "https://bot.example.com:19135". Leave empty to type it on the dashboard page.
+  apiBase: ""
 };
