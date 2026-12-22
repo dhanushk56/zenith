@@ -50,7 +50,7 @@
   function demoSession() {
     try {
       const saved = JSON.parse(sessionStorage.getItem("zenith_dash") || "null");
-      if (saved && saved.base && saved.token && saved.userId) return saved;
+      if (saved && saved.token && saved.userId) return saved;
     } catch (_) {}
     return null;
   }
@@ -149,7 +149,7 @@
           user_id: String(remote.userId), username, rating,
           text, avatar: null,
         };
-        const res = await fetch(remote.base + "/api/reviews", {
+        const res = await fetch((remote.base || "") + "/api/reviews", {
           method: "POST",
           headers: { "content-type": "application/json", Authorization: "Bearer " + remote.token },
           body: JSON.stringify(review),
@@ -187,7 +187,7 @@
     const saved = demoSession();
     if (saved) {
       try {
-        const res = await fetch(saved.base + "/api/reviews", { headers: { Authorization: "Bearer " + saved.token } });
+        const res = await fetch((saved.base || "") + "/api/reviews", { headers: { Authorization: "Bearer " + saved.token } });
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list)) {

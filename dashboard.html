@@ -49,20 +49,11 @@
         <div id="dashConnect" class="dash-connect">
           <form id="connectForm" class="connect-card" novalidate>
             <h2><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#plug"></use></svg> Sign in with Discord</h2>
-            <p>Enter your bot's dashboard API address, then sign in with Discord. Zenith lists the servers where you have Administrator or Manage Server permission. Your Discord password is never shared with Zenith.</p>
-            <div class="form-grid">
-              <div class="field span-2">
-                <label for="apiBase">API base URL</label>
-                <input id="apiBase" name="apiBase" type="url" placeholder="https://your-bot-host:19135" autocomplete="off" spellcheck="false">
-              </div>
-            </div>
+            <p>Click the button below and approve the login on Discord. Zenith lists the servers where you have Administrator or Manage Server permission. Your Discord password is never shared with Zenith.</p>
             <div id="connectError" class="form-error" role="alert"></div>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary" id="connectBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg> Login with Discord</button>
               <button type="button" class="btn btn-ghost" id="previewBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#eye"></use></svg> Open preview</button>
-            </div>
-            <div class="connect-note">
-              <strong>Before you sign in:</strong> open the Discord Developer Portal and add <code>&lt;API base URL&gt;/auth/discord/callback</code> to OAuth2 → Redirects. In <code>config.py</code>, set <code>DISCORD_CLIENT_SECRET</code> and <code>DASHBOARD_PUBLIC_URL</code>, and add this website's origin (for example <code>https://your-site.example</code>) to <code>DASHBOARD_ALLOWED_ORIGINS</code>. Make sure the API port (<code>WEB_PORT</code>, default <code>19135</code>) is reachable over HTTPS if this site uses HTTPS. No bot API yet? Open the preview to explore the layout with sample data.
             </div>
           </form>
 
