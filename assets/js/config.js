@@ -1,5 +1,6 @@
 /* Zenith site configuration.
-   Edit these values to connect the website to your bot instance. */
+   The bot API address is not set here. The Vercel function in api/[...path].js reads it
+   from the ZENITH_API_BASE environment variable and forwards /api and /auth calls to the bot. */
 window.ZENITH = {
   // Default command prefix (config.py -> Config.PREFIX)
   prefix: "!!",
@@ -8,10 +9,5 @@ window.ZENITH = {
   inviteUrl: "https://discord.com/oauth2/authorize?client_id=1582945070095798365&permissions=1429033446655&scope=bot%20applications.commands",
 
   // Support server (from cogs/welcome.py -> SUPPORT_SERVER_URL)
-  supportUrl: "https://discord.gg/sEJ6FwHGJw",
-
-  // Optional: base URL of the bot's dashboard API (main.py -> ws_app, Config.WEB_PORT = 19135).
-  // The dashboard uses it for "Login with Discord" (OAuth2) and the home page uses it for /api/status.
-  // Example: "https://bot.example.com:19135". Leave empty to type it on the dashboard page.
-  apiBase: ""
+  supportUrl: "https://discord.gg/sEJ6FwHGJw"
 };

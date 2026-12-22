@@ -4,7 +4,6 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-  const cfg = window.ZENITH || {};
 
   window.zenithIcon = (name, cls = "") =>
     `<svg class="ico ${cls}" aria-hidden="true"><use href="assets/img/icons.svg#${name}"></use></svg>`;
@@ -42,15 +41,6 @@
     }, 4200);
   }
   window.zenithToast = toast;
-
-  /* --------------------------------------------------------------- helpers */
-  window.zenithApiBase = function () {
-    let base = (cfg.apiBase || "").trim();
-    if (!base) {
-      try { base = sessionStorage.getItem("zenith_api") || ""; } catch (_) { base = ""; }
-    }
-    return base.replace(/\/+$/, "");
-  };
 
   /* ------------------------------------------------------------------- nav */
   function initNav() {
@@ -158,16 +148,10 @@
       });
     };
 
-    const base = zenithApiBase();
-    if (!base) {
-      setPill("Bot status unavailable", null);
-      return;
-    }
-
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const res = await fetch(base + "/api/status", { signal: ctrl.signal, cache: "no-store" });
+      const res = await fetch("/api/status", { signal: ctrl.signal, cache: "no-store" });
       if (!res.ok) throw new Error("status " + res.status);
       const data = await res.json();
       if (data && data.online) {
