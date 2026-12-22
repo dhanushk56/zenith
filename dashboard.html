@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Zenith</title>
+  <meta name="description" content="Connect to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more, or open the preview.">
+  <meta name="theme-color" content="#040d1c">
+  <meta property="og:title" content="Dashboard — Zenith">
+  <meta property="og:description" content="Connect to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more, or open the preview.">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/site.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="nav" id="siteNav">
+  <div class="container nav-inner">
+    <a class="brand" href="index.html" aria-label="Zenith home">
+      <img class="brand-mark" src="assets/img/logo.svg" alt="" width="38" height="38">
+      <span class="brand-name">Zenith</span>
+    </a>
+    <nav class="nav-links" id="navLinks" aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="commands.html">Commands</a><a href="dashboard.html" class="is-active" aria-current="page">Dashboard</a><a href="premium.html">Premium</a><a href="reviews.html">Reviews</a><a href="partners.html">Partners</a><div class="nav-drop"><button type="button" class="nav-drop-btn" aria-expanded="false" aria-haspopup="true">Legal <svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#chevron-down"></use></svg></button><div class="nav-menu" role="menu"><a href="privacy.html" role="menuitem">Privacy Policy</a><a href="terms.html" role="menuitem">Terms of Use</a></div></div><a href="support.html">Support</a><a class="btn btn-primary btn-sm nav-cta-mobile" href="invite.html"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg> Add to Discord</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-primary btn-sm nav-cta" href="invite.html"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg> Add to Discord</a>
+      <button type="button" class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+  <main id="main">
+    <section class="page-head">
+      <div class="container">
+        <span class="eyebrow">Control Center</span>
+        <h1 class="page-title">Bot <span class="grad-silver">Dashboard</span></h1>
+        <p class="page-lede">Manage your servers through the bot's own dashboard API: change channels, welcome messages, AutoMod filters and leveling settings without typing a command.</p>
+      </div>
+    </section>
+
+    <section class="section-tight" style="padding-top:14px">
+      <div class="container">
+        <div id="dashConnect" class="dash-connect">
+          <form id="connectForm" class="connect-card" novalidate>
+            <h2><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#plug"></use></svg> Connect to your bot</h2>
+            <p>Enter your bot's dashboard API address, the API secret and your Discord user ID. Zenith then lists the servers you can manage.</p>
+            <div class="form-grid">
+              <div class="field span-2">
+                <label for="apiBase">API base URL</label>
+                <input id="apiBase" name="apiBase" type="url" placeholder="https://your-bot-host:19135" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="apiSecret">API secret</label>
+                <input id="apiSecret" name="apiSecret" type="password" placeholder="DASHBOARD_API_SECRET" autocomplete="off">
+              </div>
+              <div class="field">
+                <label for="userId">Discord user ID</label>
+                <input id="userId" name="userId" type="text" inputmode="numeric" placeholder="e.g. 123456789012345678" autocomplete="off">
+              </div>
+            </div>
+            <div id="connectError" class="form-error" role="alert"></div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="connectBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#plug"></use></svg> Connect</button>
+              <button type="button" class="btn btn-ghost" id="previewBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#eye"></use></svg> Open preview</button>
+            </div>
+            <div class="connect-note">
+              <strong>Before you connect:</strong> set <code>DASHBOARD_API_SECRET</code> in <code>config.py</code>, add this website's origin to <code>DASHBOARD_ALLOWED_ORIGINS</code> (for example <code>https://your-site.example</code>), and make sure the API port (<code>WEB_PORT</code>, default <code>19135</code>) is reachable. Every API endpoint except <code>/api/status</code> needs the <code>x-api-secret</code> header. No API yet? Open the preview to explore the layout with sample data.
+            </div>
+          </form>
+
+          <div class="card-grid dash-welcome">
+            <article class="info-card">
+              <div class="info-icon"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#server"></use></svg></div>
+              <h3 class="info-title">Server settings</h3>
+              <p class="info-text">Channels, roles and categories come straight from Discord. Edit log channels, welcome and goodbye channels, the ticket category and your server prefix.</p>
+            </article>
+            <article class="info-card">
+              <div class="info-icon"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#shield"></use></svg></div>
+              <h3 class="info-title">AutoMod &amp; welcome</h3>
+              <p class="info-text">Switch AutoMod filters, set mention limits, blocked words and log channels. Rewrite welcome embeds, DMs and goodbye text with live placeholders.</p>
+            </article>
+            <article class="info-card">
+              <div class="info-icon"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#lock"></use></svg></div>
+              <h3 class="info-title">Safe by design</h3>
+              <p class="info-text">The bot checks that you have Administrator or Manage Server before it returns or saves anything. Browser access stays limited to your allowlisted origins.</p>
+            </article>
+          </div>
+        </div>
+
+        <div id="dashApp" class="dash-app" hidden>
+          <aside class="dash-side">
+            <h3>Servers</h3>
+            <div class="srv-list" id="srvList"></div>
+            <div class="dash-side-foot">
+              <button type="button" class="btn btn-ghost btn-sm" id="reloadBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#refresh"></use></svg> Reload server</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="disconnectBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#x"></use></svg> Disconnect</button>
+            </div>
+          </aside>
+          <div class="dash-main">
+            <div class="dash-head">
+              <div class="srv-avatar" id="dashAvatar">Z</div>
+              <div>
+                <h2 id="dashGuildName">Server</h2>
+                <p id="dashGuildMeta"></p>
+              </div>
+              <span class="pill gold" id="dashModePill">Preview</span>
+            </div>
+            <div class="dash-banner" id="dashBanner" role="status"></div>
+            <div class="dash-tabs" role="tablist" aria-label="Dashboard sections">
+              <button type="button" class="dash-tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+              <button type="button" class="dash-tab" data-tab="general" role="tab" aria-selected="false">General</button>
+              <button type="button" class="dash-tab" data-tab="welcome" role="tab" aria-selected="false">Welcome</button>
+              <button type="button" class="dash-tab" data-tab="automod" role="tab" aria-selected="false">AutoMod</button>
+              <button type="button" class="dash-tab" data-tab="leveling" role="tab" aria-selected="false">Leveling</button>
+            </div>
+            <form class="dash-panel active" data-panel="overview" id="tab-overview" novalidate></form>
+            <form class="dash-panel" data-panel="general" id="tab-general" novalidate></form>
+            <form class="dash-panel" data-panel="welcome" id="tab-welcome" novalidate></form>
+            <form class="dash-panel" data-panel="automod" id="tab-automod" novalidate></form>
+            <form class="dash-panel" data-panel="leveling" id="tab-leveling" novalidate></form>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="index.html" aria-label="Zenith home">
+        <img class="brand-mark" src="assets/img/logo.svg" alt="" width="38" height="38">
+        <span class="brand-name">Zenith</span>
+      </a>
+      <p class="footer-blurb">An all-in-one Discord bot with moderation, AutoMod, tickets, applications, economy, games, leveling and creator notifications.</p>
+      <span class="status-pill" data-status-pill><i></i><span>Bot status unavailable</span></span>
+    </div>
+    <div class="footer-col">
+      <h4>Quick Links</h4>
+      <ul>
+        <li><a href="invite.html">Add Bot</a></li>
+        <li><a href="commands.html">Commands</a></li>
+        <li><a href="dashboard.html">Dashboard</a></li>
+        <li><a href="premium.html">Premium</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="reviews.html">Reviews</a></li>
+        <li><a href="partners.html">Partners</a></li>
+        <li><a href="https://discord.gg/sEJ6FwHGJw" target="_blank" rel="noopener">Support Server</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>Legal</h4>
+      <ul>
+        <li><a href="privacy.html">Privacy Policy</a></li>
+        <li><a href="terms.html">Terms of Use</a></li>
+        <li><a href="support.html">Contact Us</a></li>
+      </ul>
+    </div>
+    <div class="footer-col">
+      <h4>Statistics</h4>
+      <dl class="foot-stats">
+        <div><dt>Servers</dt><dd data-stat="servers">0</dd></div>
+        <div><dt>Users</dt><dd data-stat="users">0</dd></div>
+        <div><dt>Uptime</dt><dd data-stat="uptime">--</dd></div>
+      </dl>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <span>© <span data-year>2026</span> Zenith. All rights reserved.</span>
+    <span><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a></span>
+  </div>
+</footer>
+  <script src="assets/js/dashboard.js"></script>
+</body>
+</html>
