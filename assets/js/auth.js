@@ -6,6 +6,7 @@
 
   const SESSION_KEY = "zenith_auth";
   const NEXT_KEY = "zenith_login_next";
+  const RETURN_KEY = "zenith_login_return";
   const LEGACY_DASH_KEY = "zenith_dash";
   const LEGACY_API_KEY = "zenith_api";
   const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -138,18 +139,27 @@
   }
 
   function nextFromQuery() {
+    // The login link is plain /login. Where the visitor came from is kept in
+    // sessionStorage (an old ?next= link still works too).
     try {
-      return safeNext(new URLSearchParams(location.search).get("next"), DEFAULT_NEXT);
+      const fromUrl = new URLSearchParams(location.search).get("next");
+      if (fromUrl) return safeNext(fromUrl, DEFAULT_NEXT);
+      return safeNext(sessionStorage.getItem(RETURN_KEY), DEFAULT_NEXT);
     } catch (_) {
       return DEFAULT_NEXT;
     }
   }
 
   function loginHref() {
-    const view = authView();
-    if (view) return "/login";
-    return "/login?next=" + encodeURIComponent(currentPage());
+    return "/login";
   }
+
+  // Remember the current page when a Login link is clicked, so the address stays /login.
+  document.addEventListener("click", (event) => {
+    const link = event.target && event.target.closest ? event.target.closest("a.nav-login") : null;
+    if (!link || authView()) return;
+    try { sessionStorage.setItem(RETURN_KEY, currentPage()); } catch (_) {}
+  });
 
   function detailFrom(data, fallback) {
     if (!data) return fallback;
