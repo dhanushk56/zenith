@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard — Zenith</title>
-  <meta name="description" content="Sign in with Discord to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more, or open the preview.">
+  <meta name="description" content="Sign in with Discord to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more.">
   <meta name="theme-color" content="#040d1c">
   <meta property="og:title" content="Dashboard — Zenith">
-  <meta property="og:description" content="Connect to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more, or open the preview.">
+  <meta property="og:description" content="Connect to the Zenith bot dashboard: manage server channels, welcome messages, AutoMod, leveling and more.">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="assets/img/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,6 +17,7 @@
   <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
   <script src="assets/js/config.js"></script>
   <script src="assets/js/site.js"></script>
+  <script src="assets/js/auth.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -52,10 +53,8 @@
             <div id="connectError" class="form-error" role="alert"></div>
             <div class="form-actions">
               <button type="submit" class="btn btn-primary" id="connectBtn"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg> Login with Discord</button>
-              <button type="button" id="previewBtn" hidden aria-hidden="true" tabindex="-1"></button>
             </div>
           </form>
-
         </div>
 
         <div id="dashApp" class="dash-app" hidden>
@@ -74,7 +73,6 @@
                 <h2 id="dashGuildName">Server</h2>
                 <p id="dashGuildMeta"></p>
               </div>
-              <span class="pill gold" id="dashModePill">Preview</span>
             </div>
             <div class="dash-banner" id="dashBanner" role="status"></div>
             <div class="dash-tabs" role="tablist" aria-label="Dashboard sections">
@@ -102,7 +100,7 @@
         <span class="brand-name">Zenith</span>
       </a>
       <p class="footer-blurb">An all-in-one Discord bot with moderation, AutoMod, tickets, applications, economy, games, leveling and creator notifications.</p>
-      <span class="status-pill" data-status-pill><i></i><span>Bot status unavailable</span></span>
+      <span class="status-pill" data-status-pill><i></i><span>Checking status…</span></span>
     </div>
     <div class="footer-col">
       <h4>Quick Links</h4>
@@ -128,9 +126,9 @@
     <div class="footer-col">
       <h4>Statistics</h4>
       <dl class="foot-stats">
-        <div><dt>Servers</dt><dd data-stat="servers">0</dd></div>
-        <div><dt>Users</dt><dd data-stat="users">0</dd></div>
-        <div><dt>Uptime</dt><dd data-stat="uptime">--</dd></div>
+        <div><dt>Servers</dt><dd data-stat="servers">—</dd></div>
+        <div><dt>Users</dt><dd data-stat="users">—</dd></div>
+        <div><dt>Uptime</dt><dd data-stat="uptime">—</dd></div>
       </dl>
     </div>
   </div>

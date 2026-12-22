@@ -17,6 +17,7 @@
   <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
   <script src="assets/js/config.js"></script>
   <script src="assets/js/site.js"></script>
+  <script src="assets/js/auth.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -63,7 +64,7 @@
           <p>Data is used only to provide the bot's features: moderation, AutoMod, tickets, applications, welcome messages, leveling, economy, games, giveaways, notifications, translation, utilities and Premium features. We do not use your data for advertising.</p>
 
           <h2><span class="sn">03</span> Data storage</h2>
-          <p>Bot data is stored in JSON files next to the bot process, such as <code>guild_settings.json</code>, <code>levels.json</code>, <code>tickets.json</code>, <code>invites.json</code>, <code>reviews.json</code> and <code>premium.json</code>. On this website, your dashboard login token is kept only in your browser session, the dashboard sign-in sends you to Discord, and reviews written in demo mode stay in your browser's local storage.</p>
+          <p>Bot data is stored in JSON files next to the bot process, such as <code>guild_settings.json</code>, <code>levels.json</code>, <code>tickets.json</code>, <code>invites.json</code>, <code>reviews.json</code> and <code>premium.json</code>. On this website, signing in sends you to Discord. Your login token is kept in your browser storage for up to 7 days so the dashboard and the Reviews page can use the same session. Zenith never receives your Discord password. Reviews you post are sent to the bot API and shown publicly on the Reviews page.</p>
 
           <h2><span class="sn">04</span> Data sharing</h2>
           <p>We do not sell or share data with third parties. Data leaves the bot only when a feature calls the service it needs — for example YouTube, Twitch or Kick for notification lookups, or a translation service when you use a translation command.</p>
@@ -93,7 +94,7 @@
         <span class="brand-name">Zenith</span>
       </a>
       <p class="footer-blurb">An all-in-one Discord bot with moderation, AutoMod, tickets, applications, economy, games, leveling and creator notifications.</p>
-      <span class="status-pill" data-status-pill><i></i><span>Bot status unavailable</span></span>
+      <span class="status-pill" data-status-pill><i></i><span>Checking status…</span></span>
     </div>
     <div class="footer-col">
       <h4>Quick Links</h4>
@@ -119,9 +120,9 @@
     <div class="footer-col">
       <h4>Statistics</h4>
       <dl class="foot-stats">
-        <div><dt>Servers</dt><dd data-stat="servers">0</dd></div>
-        <div><dt>Users</dt><dd data-stat="users">0</dd></div>
-        <div><dt>Uptime</dt><dd data-stat="uptime">--</dd></div>
+        <div><dt>Servers</dt><dd data-stat="servers">—</dd></div>
+        <div><dt>Users</dt><dd data-stat="users">—</dd></div>
+        <div><dt>Uptime</dt><dd data-stat="uptime">—</dd></div>
       </dl>
     </div>
   </div>

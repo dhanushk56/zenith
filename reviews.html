@@ -17,6 +17,7 @@
   <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
   <script src="assets/js/config.js"></script>
   <script src="assets/js/site.js"></script>
+  <script src="assets/js/auth.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -55,14 +56,24 @@
           </aside>
 
           <div class="rev-main">
-            <form class="rev-form" id="reviewForm" novalidate>
-              <h3>Write a review</h3>
-              <p>Tell other server owners what Zenith does well — and what could be better.</p>
-              <div class="form-grid">
-                <div class="field span-2">
-                  <label for="revName">Display name</label>
-                  <input id="revName" type="text" maxlength="32" placeholder="How should your name appear?" autocomplete="nickname">
+            <div class="rev-auth-card" id="revLoginPrompt">
+              <span class="rev-auth-icon" aria-hidden="true"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg></span>
+              <div class="rev-auth-copy">
+                <h3>Sign in to write a review</h3>
+                <p>Use your Discord account so readers know who wrote the review.</p>
+              </div>
+              <a class="btn btn-primary" href="login.html?next=reviews.html"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#discord"></use></svg> Login with Discord</a>
+            </div>
+
+            <form class="rev-form" id="reviewForm" hidden novalidate>
+              <div class="rev-form-head">
+                <div>
+                  <h3>Write a review</h3>
+                  <p>Tell other server owners what Zenith does well — and what could be better.</p>
                 </div>
+                <div class="rev-posting" id="revPosting"></div>
+              </div>
+              <div class="form-grid">
                 <div class="field span-2">
                   <span class="field-label" id="ratingLabel">Your rating</span>
                   <div class="star-picker" id="starPicker" role="group" aria-labelledby="ratingLabel"></div>
@@ -94,7 +105,7 @@
         <span class="brand-name">Zenith</span>
       </a>
       <p class="footer-blurb">An all-in-one Discord bot with moderation, AutoMod, tickets, applications, economy, games, leveling and creator notifications.</p>
-      <span class="status-pill" data-status-pill><i></i><span>Bot status unavailable</span></span>
+      <span class="status-pill" data-status-pill><i></i><span>Checking status…</span></span>
     </div>
     <div class="footer-col">
       <h4>Quick Links</h4>
@@ -120,9 +131,9 @@
     <div class="footer-col">
       <h4>Statistics</h4>
       <dl class="foot-stats">
-        <div><dt>Servers</dt><dd data-stat="servers">0</dd></div>
-        <div><dt>Users</dt><dd data-stat="users">0</dd></div>
-        <div><dt>Uptime</dt><dd data-stat="uptime">--</dd></div>
+        <div><dt>Servers</dt><dd data-stat="servers">—</dd></div>
+        <div><dt>Users</dt><dd data-stat="users">—</dd></div>
+        <div><dt>Uptime</dt><dd data-stat="uptime">—</dd></div>
       </dl>
     </div>
   </div>

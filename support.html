@@ -17,6 +17,7 @@
   <noscript><style>.reveal{opacity:1;transform:none}</style></noscript>
   <script src="assets/js/config.js"></script>
   <script src="assets/js/site.js"></script>
+  <script src="assets/js/auth.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -62,7 +63,7 @@
           <article class="info-card reveal" style="--d:140ms">
             <div class="info-icon"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#gear"></use></svg></div>
             <h3 class="info-title">Dashboard</h3>
-            <p class="info-text">Connect to your bot's API to edit server settings from the browser, or open the preview to look around first.</p>
+            <p class="info-text">Connect with Discord to edit server settings from the browser. Zenith only lists servers you manage.</p>
             <a class="btn btn-ghost" href="dashboard.html"><svg class="ico " aria-hidden="true"><use href="assets/img/icons.svg#sliders"></use></svg> Open Dashboard</a>
           </article>
         </div>
@@ -82,7 +83,7 @@
         <span class="brand-name">Zenith</span>
       </a>
       <p class="footer-blurb">An all-in-one Discord bot with moderation, AutoMod, tickets, applications, economy, games, leveling and creator notifications.</p>
-      <span class="status-pill" data-status-pill><i></i><span>Bot status unavailable</span></span>
+      <span class="status-pill" data-status-pill><i></i><span>Checking status…</span></span>
     </div>
     <div class="footer-col">
       <h4>Quick Links</h4>
@@ -108,9 +109,9 @@
     <div class="footer-col">
       <h4>Statistics</h4>
       <dl class="foot-stats">
-        <div><dt>Servers</dt><dd data-stat="servers">0</dd></div>
-        <div><dt>Users</dt><dd data-stat="users">0</dd></div>
-        <div><dt>Uptime</dt><dd data-stat="uptime">--</dd></div>
+        <div><dt>Servers</dt><dd data-stat="servers">—</dd></div>
+        <div><dt>Users</dt><dd data-stat="users">—</dd></div>
+        <div><dt>Uptime</dt><dd data-stat="uptime">—</dd></div>
       </dl>
     </div>
   </div>
