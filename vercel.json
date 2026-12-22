@@ -1,0 +1,10 @@
+{
+  "redirects": [
+    { "source": "/index.html", "destination": "/", "permanent": true },
+    { "source": "/:name.html", "destination": "/:name", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/", "destination": "/api/page?path=" },
+    { "source": "/:path((?!api/|assets/|robots\\.txt).*)", "destination": "/api/page?path=:path" }
+  ]
+}

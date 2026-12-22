@@ -1,6 +1,6 @@
 /* Zenith — global Discord login.
    One session is shared by the navbar, the dashboard and the reviews page.
-   OAuth is handled by the bot: /api/auth/discord -> auth.html#oauth_token=... */
+   OAuth is handled by the bot: /api/auth/discord -> /auth#oauth_token=... */
 (function () {
   "use strict";
 
@@ -9,7 +9,7 @@
   const LEGACY_DASH_KEY = "zenith_dash";
   const LEGACY_API_KEY = "zenith_api";
   const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-  const DEFAULT_NEXT = "reviews.html";
+  const DEFAULT_NEXT = "/reviews";
 
   const apiBase = () => {
     const base = window.ZENITH && window.ZENITH.apiBase;
@@ -147,8 +147,8 @@
 
   function loginHref() {
     const view = authView();
-    if (view) return "login.html";
-    return "login.html?next=" + encodeURIComponent(currentPage());
+    if (view) return "/login";
+    return "/login?next=" + encodeURIComponent(currentPage());
   }
 
   function detailFrom(data, fallback) {
@@ -227,7 +227,7 @@
       throw new Error("The bot is offline or starting up. Try again soon.");
     }
     try { sessionStorage.setItem(NEXT_KEY, target); } catch (_) {}
-    const returnTo = new URL("auth.html", location.href).href;
+    const returnTo = location.origin + "/auth";
     location.assign(apiBase() + "/api/auth/discord?return_to=" + encodeURIComponent(returnTo));
   }
 
@@ -243,7 +243,7 @@
         cache: "no-store",
       }).catch(() => {});
     }
-    if (redirect) location.assign("index.html");
+    if (redirect) location.assign("/");
   }
 
   function apiFetch(path, options = {}) {
@@ -278,8 +278,8 @@
             `<img class="account-avatar" src="${avatar}" alt="">` +
             `<div><strong>${esc(user.username)}</strong><span>Signed in with Discord</span></div>` +
           `</div>` +
-          `<a href="dashboard.html" role="menuitem">${ico("sliders")} Dashboard</a>` +
-          `<a href="reviews.html" role="menuitem">${ico("star")} Reviews</a>` +
+          `<a href="/dashboard" role="menuitem">${ico("sliders")} Dashboard</a>` +
+          `<a href="/reviews" role="menuitem">${ico("star")} Reviews</a>` +
           `<button type="button" class="account-logout" role="menuitem" data-zenith-logout>${ico("x")} Logout</button>` +
         `</div>` +
       `</div>`

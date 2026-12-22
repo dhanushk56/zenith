@@ -32,7 +32,7 @@
   function starsHtml(value, size = "") {
     let html = "";
     for (let i = 1; i <= 5; i++) {
-      html += `<svg class="ico ${i <= value ? "" : "off"} ${size}" aria-hidden="true"><use href="assets/img/icons.svg#star-fill"></use></svg>`;
+      html += `<svg class="ico ${i <= value ? "" : "off"} ${size}" aria-hidden="true"><use href="/assets/img/icons.svg#star-fill"></use></svg>`;
     }
     return html;
   }
@@ -223,7 +223,7 @@
       button.className = "star-btn";
       button.dataset.value = String(i);
       button.setAttribute("aria-label", `Rate ${i} star${i === 1 ? "" : "s"}`);
-      button.innerHTML = '<svg class="ico" aria-hidden="true"><use href="assets/img/icons.svg#star-fill"></use></svg>';
+      button.innerHTML = '<svg class="ico" aria-hidden="true"><use href="/assets/img/icons.svg#star-fill"></use></svg>';
       button.addEventListener("click", () => {
         rating = i;
         paintPicker();
