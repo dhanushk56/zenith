@@ -6,7 +6,7 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
   window.zenithIcon = (name, cls = "") =>
-    `<svg class="ico ${cls}" aria-hidden="true"><use href="assets/img/icons.svg#${name}"></use></svg>`;
+    `<svg class="ico ${cls}" aria-hidden="true"><use href="/assets/img/icons.svg#${name}"></use></svg>`;
 
   window.zenithEsc = (value) =>
     String(value == null ? "" : value).replace(/[&<>"']/g, (c) => (
