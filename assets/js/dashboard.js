@@ -177,7 +177,18 @@
   };
   const nullableValue = (value) => {
     if (value === "" || value == null) return null;
-    return /^\d+$/.test(String(value)) ? Number(value) : String(value);
+    return String(value);
+  };
+  const stringifyJson = (value) => {
+    if (typeof value === "string" && /^\d{15,}$/.test(value)) return value;
+    if (Array.isArray(value)) return "[" + value.map(stringifyJson).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value)
+        .filter((key) => value[key] !== undefined)
+        .map((key) => JSON.stringify(key) + ":" + stringifyJson(value[key]))
+        .join(",") + "}";
+    }
+    return JSON.stringify(value);
   };
   const timeValue = (id) => {
     const raw = valueOf(id).trim();
@@ -232,7 +243,7 @@
     if (options.body !== undefined) {
       const payload = Object.assign({}, options.body);
       if (state.user) payload.user_id = state.user.id;
-      init.body = JSON.stringify(payload);
+      init.body = stringifyJson(payload);
     }
     const res = await auth.apiFetch(base() + path, init);
     if (!res.ok) throw await readError(res, `Request failed (${res.status}).`);
@@ -426,7 +437,7 @@
     try {
       const res = await auth.apiFetch(`${base()}${guildPath("/settings")}`, {
         method: "POST",
-        body: JSON.stringify(Object.assign({ user_id: state.user.id }, data)),
+        body: stringifyJson(Object.assign({ user_id: state.user.id }, data)),
       });
       if (!res.ok) throw await readError(res, `Save failed (${res.status}).`);
       const guildId = state.current;

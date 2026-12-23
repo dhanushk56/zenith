@@ -227,8 +227,8 @@
       const existing = asObject(getSettings().automod);
       const extra = parseJsonField("am_extra", "AutoMod extra settings");
       const numericIds = (values) => asArray(values)
-        .map((value) => Number(value))
-        .filter((value) => Number.isFinite(value) && value > 0);
+        .map((value) => String(value == null ? "" : value).trim())
+        .filter((value) => /^\d+$/.test(value) && value !== "0");
       const punishments = {};
       const thresholds = {};
       const escalations = {};
