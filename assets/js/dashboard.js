@@ -8,7 +8,7 @@
   const auth = window.ZenithAuth;
 
   const CHANNEL_FIELDS = [
-    ["mod_log_channel", "Mod log channel", "Moderation actions, jails and AutoMod escalations."],
+    ["mod_log_channel", "Mod log channel", "Moderation actions and jails."],
     ["welcome_channel", "Welcome channel", "Where new member greetings are posted."],
     ["goodbye_channel", "Goodbye channel", "Where member leave messages are posted."],
     ["level_channel", "Level-up channel", "Where level-up messages go. Leave empty to post in place."],
@@ -18,6 +18,12 @@
     ["bug_report_channel", "Bug report channel", "Bug reports submitted with /rp bug."],
     ["invite_log_channel", "Invite log channel", "Join and leave invite tracking."],
     ["forum_lock_log_channel", "Forum lock log channel", "Auto-lock events from the forum lock module."],
+  ];
+
+  const LOG_CHANNEL_FIELDS = [
+    ["logging", "channel", "Logging channel", "Where server event logs are posted. Turn on logging in the Logging tab."],
+    ["automod", "log_channel", "AutoMod log channel", "Where AutoMod actions and escalations are logged."],
+    ["antinuke", "log_channel", "Anti-Nuke log channel", "Where Anti-Nuke alerts and actions are logged."],
   ];
 
   const TABS = [
@@ -57,8 +63,8 @@
 
   const AUTOMOD_KNOWN = [
     "enabled", "anti_spam", "anti_invite", "anti_links", "caps_filter", "mention_limit",
-    "bad_words", "log_channel", "ignored_roles", "ignored_channels", "punishments",
-    "warn_thresholds", "escalations",
+    "bad_words", "log_channel", "ignored_roles", "ignored_channels", "module_whitelist",
+    "punishments", "warn_thresholds", "escalations",
   ];
 
   const LOG_EVENTS = [
@@ -155,6 +161,7 @@
     giveaways: {},
     appEdit: null,
     appsError: "",
+    amWhitelistModule: "anti_spam",
   };
 
   const base = () => (auth && auth.apiBase) || "";
@@ -489,11 +496,19 @@
   }
 
   function channelSelect(id, label, selected, settings, hint, noneLabel) {
+    const channels = (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name }));
+    if (
+      selected != null &&
+      String(selected) !== "" &&
+      !channels.some((channel) => String(channel.id) === String(selected))
+    ) {
+      channels.push({ id: String(selected), name: "Deleted channel (" + selected + ")" });
+    }
     return selectField(
       id,
       label,
       selected,
-      (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name })),
+      channels,
       { hint, none: noneLabel === undefined ? "Not set" : noneLabel }
     );
   }

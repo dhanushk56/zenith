@@ -42,6 +42,7 @@
       .replace(/\{xp\}/g, "12,450")
       .replace(/\{xp_needed\}/g, "18,400")
       .replace(/\{rank\}/g, "#7")
+      .replace(/\{server\}/g, guild.name || "Your Server")
       .replace(/\{servername\}/g, guild.name || "Your Server");
   }
 
@@ -200,6 +201,13 @@
       });
       const prefix = valueOf("g_prefix").trim();
       if (prefix) data.prefix = prefix;
+      LOG_CHANNEL_FIELDS.forEach(([section, key]) => {
+        const existing = asObject(getSettings()[section]);
+        const current = existing[key] == null ? "" : String(existing[key]);
+        const next = nullableValue(valueOf("g_" + section + "_" + key));
+        if (String(next == null ? "" : next) === current) return;
+        data[section] = Object.assign({}, data[section] || {}, { [key]: next });
+      });
       return data;
     },
     welcome() {
@@ -216,7 +224,11 @@
       };
     },
     automod() {
+      const existing = asObject(getSettings().automod);
       const extra = parseJsonField("am_extra", "AutoMod extra settings");
+      const numericIds = (values) => asArray(values)
+        .map((value) => Number(value))
+        .filter((value) => Number.isFinite(value) && value > 0);
       const punishments = {};
       const thresholds = {};
       const escalations = {};
@@ -225,25 +237,39 @@
         thresholds[key] = parseIntOr("am_thresh_" + key, 3, 1, 20);
         escalations[key] = valueOf("am_esc_" + key) || "timeout";
       });
+      const badWordsOn = checked("am_bad_words_on");
+      const mentionOn = checked("am_mention_limit_on");
       const words = valueOf("am_bad_words")
         .split(/[\n,]+/)
         .map((word) => word.trim().toLowerCase())
         .filter(Boolean);
+      const existingWhitelists = asObject(existing.module_whitelist);
+      const moduleWhitelists = Object.assign({}, existingWhitelists);
+      AUTOMOD_MODULES.forEach(([key]) => {
+        moduleWhitelists[key] = Object.assign({}, asObject(existingWhitelists[key]), {
+          users: numericIds(parseIdList(valueOf("am_wl_users_" + key))),
+          roles: numericIds(selectedValues("am_wl_roles_" + key)),
+          channels: numericIds(selectedValues("am_wl_channels_" + key)),
+          categories: numericIds(selectedValues("am_wl_categories_" + key)),
+        });
+      });
       const modeled = {
         enabled: checked("am_enabled"),
         anti_spam: checked("am_anti_spam"),
         anti_invite: checked("am_anti_invite"),
         anti_links: checked("am_anti_links"),
         caps_filter: checked("am_caps_filter"),
-        mention_limit: parseIntOr("am_mention_limit", 5, 1, 50),
-        bad_words: words,
+        mention_limit: mentionOn ? parseIntOr("am_mention_limit", 5, 1, 50) : 1000000,
         log_channel: nullableValue(valueOf("am_log_channel")),
-        ignored_roles: selectedValues("am_ignored_roles"),
-        ignored_channels: selectedValues("am_ignored_channels"),
+        ignored_roles: numericIds(selectedValues("am_ignored_roles")),
+        ignored_channels: numericIds(selectedValues("am_ignored_channels")),
+        module_whitelist: moduleWhitelists,
         punishments: Object.assign({}, asObject(extra.punishments), punishments),
         warn_thresholds: Object.assign({}, asObject(extra.warn_thresholds), thresholds),
         escalations: Object.assign({}, asObject(extra.escalations), escalations),
       };
+      if (!badWordsOn) modeled.bad_words = [];
+      else if (words.length || Object.prototype.hasOwnProperty.call(existing, "bad_words")) modeled.bad_words = words;
       return { automod: Object.assign({}, extra, modeled) };
     },
     logging() {
@@ -260,7 +286,7 @@
       const existing = asObject(getSettings().level_up_config);
       const mode = valueOf("lv_mode");
       const cfg = Object.assign({}, existing, {
-        display_mode: ["embed", "plain", "both"].indexOf(mode) !== -1 ? mode : "embed",
+        display_mode: ["embed", "plain", "both"].indexOf(mode) !== -1 ? mode : "both",
         outside_text: valueOf("lv_outside"),
         embed_title: valueOf("lv_title"),
         embed_description: valueOf("lv_desc"),

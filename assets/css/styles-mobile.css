@@ -67,6 +67,8 @@ body { width: 100%; max-width: 100%; }
   .toast { max-width: none; }
   .stats-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mod-row { grid-template-columns: minmax(0, 1fr); }
+  .am-wl-top { max-width: none; }
+  .am-wl-grid { grid-template-columns: minmax(0, 1fr); }
   .app-list, .gwy-list { grid-template-columns: minmax(0, 1fr); }
 }
 

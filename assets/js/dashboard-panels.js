@@ -113,25 +113,35 @@
   /* ---------------------------------------------------------------- panels */
   function tabOverview(settings) {
     const automod = asObject(settings.automod);
+    const badWordsOn = Object.prototype.hasOwnProperty.call(automod, "bad_words")
+      ? asArray(automod.bad_words).length > 0
+      : true;
+    const limitValue = Number(automod.mention_limit == null ? 5 : automod.mention_limit);
+    const mentionOn = !(Number.isFinite(limitValue) && limitValue >= 1000000);
     const automodCount = [
       automod.anti_spam !== false,
       automod.anti_invite !== false,
       automod.anti_links === true,
       automod.caps_filter !== false,
-      asArray(automod.bad_words).length > 0,
-      automod.mention_limit != null,
+      badWordsOn,
+      mentionOn,
     ].filter(Boolean).length;
     const levelRoles = Object.keys(asObject(settings.level_roles)).length;
     const applications = Object.keys(asObject(settings.applications)).length;
     const welcomeActive = settings.welcome_enabled !== false && !!settings.welcome_channel;
-    const modChannel = settings.mod_log_channel || asObject(settings.logging).channel;
+    const logging = asObject(settings.logging);
+    const antinuke = asObject(settings.antinuke);
+    const automodOn = automod.enabled !== false;
 
     const tiles = [
       ["Prefix", settings.prefix || "!!", "Command prefix"],
       ["Members", formatNumber((settings.guild || {}).member_count || 0), "In this server"],
       ["Welcome channel", channelName(settings, settings.welcome_channel) || "Off", welcomeActive ? "Greeting new members" : "Not active"],
-      ["Mod logs", channelName(settings, modChannel) || "Not set", asObject(settings.logging).enabled ? "Logging is on" : "Logging is off"],
-      ["AutoMod", automod.enabled ? "On" : "Off", `${automodCount}/6 filters enabled`],
+      ["Mod log channel", channelName(settings, settings.mod_log_channel) || "Not set", "Moderation actions and jails"],
+      ["Logging channel", channelName(settings, logging.channel) || "Not set", logging.enabled ? "Logging is on" : "Logging is off"],
+      ["AutoMod log", channelName(settings, automod.log_channel) || "Not set", automodOn ? "AutoMod is on" : "AutoMod is off"],
+      ["Anti-Nuke log", channelName(settings, antinuke.log_channel) || "Not set", antinuke.enabled ? "Anti-Nuke is on" : "Anti-Nuke is off"],
+      ["AutoMod", automodOn ? "On" : "Off", `${automodCount}/6 filters enabled`],
       ["Leveling", settings.leveling_enabled ? "On" : "Off", `${levelRoles} role reward${levelRoles === 1 ? "" : "s"}`],
       ["Applications", String(applications), applications ? "Forms configured" : "No forms yet"],
       ["Tickets", settings.ticket_category || "Tickets", "Ticket category name"],
@@ -141,7 +151,7 @@
       ["Welcome system", settings.welcome_enabled !== false && !!settings.welcome_channel, "welcome"],
       ["Goodbye messages", !!settings.goodbye_channel, "general"],
       ["Welcome DM", !!settings.welcome_dm, "welcome"],
-      ["AutoMod", !!automod.enabled, "automod"],
+      ["AutoMod", automod.enabled !== false, "automod"],
       ["Logging", !!asObject(settings.logging).enabled, "logging"],
       ["Leveling", !!settings.leveling_enabled, "leveling"],
       ["Applications", applications > 0, "applications"],
@@ -190,11 +200,14 @@
     const channels = CHANNEL_FIELDS.map(([key, label, hint]) =>
       channelSelect("g_" + key, label, settings[key], settings, hint)
     ).join("");
+    const logChannels = LOG_CHANNEL_FIELDS.map(([section, key, label, hint]) =>
+      channelSelect("g_" + section + "_" + key, label, asObject(settings[section])[key], settings, hint)
+    ).join("");
 
     return (
       `<div class="panel-card"><h3>${icon("sliders")} Channels</h3>` +
         '<p class="pc-sub">Where Zenith posts logs and messages. Channels come from your server.</p>' +
-        `<div class="form-grid">${channels}` +
+        `<div class="form-grid">${channels}${logChannels}` +
           textField("g_ticket_category", "Ticket category name", settings.ticket_category || "Tickets", {
             hint: "The Discord category that holds new ticket channels.",
           }) +
@@ -255,12 +268,94 @@
     );
   }
 
+  function autoModWhitelistItems(items, saved, fallbackLabel) {
+    const list = asArray(items).map((item) => ({
+      id: String(item.id),
+      name: item.name || String(item.id),
+    }));
+    asArray(saved).forEach((id) => {
+      if (!list.some((item) => item.id === String(id))) {
+        list.push({ id: String(id), name: fallbackLabel + " (" + id + ")" });
+      }
+    });
+    return list;
+  }
+
+  function setAutoModWhitelistModule(module) {
+    const known = AUTOMOD_MODULES.some(([key]) => key === module);
+    const selected = known ? module : AUTOMOD_MODULES[0][0];
+    state.amWhitelistModule = selected;
+    $$("#amWlPanes .am-wl-pane").forEach((pane) => {
+      pane.hidden = pane.dataset.amWlModule !== selected;
+    });
+    const select = document.getElementById("am_wl_module");
+    if (select && select.value !== selected) select.value = selected;
+    const title = document.getElementById("amWlHeadName");
+    if (title) {
+      const match = AUTOMOD_MODULES.find(([key]) => key === selected);
+      title.textContent = (match ? match[1] : selected) + " whitelist";
+    }
+  }
+
+  function autoModWhitelistSection(settings, automod) {
+    const selected = AUTOMOD_MODULES.some(([key]) => key === state.amWhitelistModule)
+      ? state.amWhitelistModule
+      : AUTOMOD_MODULES[0][0];
+    const selectedLabel = (AUTOMOD_MODULES.find(([key]) => key === selected) || AUTOMOD_MODULES[0])[1];
+    const allWhitelists = asObject(automod.module_whitelist);
+    const moduleOptions = AUTOMOD_MODULES.map(([key, label]) => [key, label]);
+    const panes = AUTOMOD_MODULES.map(([key]) => {
+      const wl = asObject(allWhitelists[key]);
+      const roleItems = autoModWhitelistItems(settings.roles, wl.roles, "Deleted role");
+      const channelItems = autoModWhitelistItems(
+        (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name })),
+        wl.channels,
+        "Deleted channel"
+      );
+      const categoryItems = autoModWhitelistItems(settings.categories, wl.categories, "Deleted category");
+      return (
+        `<div class="am-wl-pane" data-am-wl-module="${key}"${key === selected ? "" : " hidden"}>` +
+          '<div class="form-grid">' +
+            textField("am_wl_users_" + key, "Whitelisted user IDs", asArray(wl.users).join(", "), {
+              span: true, textarea: true, rows: 2,
+              hint: "Separate user IDs with commas or new lines. These users skip only this module.",
+            }) +
+          "</div>" +
+          '<div class="am-wl-grid">' +
+            `<div class="field"><label>Whitelisted roles</label>${checkGrid("am_wl_roles_" + key, roleItems, wl.roles, { tall: true, empty: "No roles loaded from the bot." })}</div>` +
+            `<div class="field"><label>Whitelisted channels</label>${checkGrid("am_wl_channels_" + key, channelItems, wl.channels, { tall: true, empty: "No text channels loaded from the bot." })}</div>` +
+            `<div class="field"><label>Whitelisted categories</label>${checkGrid("am_wl_categories_" + key, categoryItems, wl.categories, { tall: true, empty: "No categories loaded from the bot." })}</div>` +
+          "</div>" +
+        "</div>"
+      );
+    }).join("");
+    return (
+      '<div class="panel-card"><h3>' + icon("users") + ' Per-module whitelist</h3>' +
+        '<p class="pc-sub">Choose a module, then pick the users, roles, channels and categories that skip that module only. Other filters still check them.</p>' +
+        '<div class="am-wl-top">' +
+          fieldWrap(
+            "am_wl_module",
+            "AutoMod module",
+            plainSelect("am_wl_module", selected, moduleOptions),
+            "The whitelist below applies only to this module."
+          ) +
+        "</div>" +
+        `<div class="am-wl-head"><strong id="amWlHeadName">${esc(selectedLabel)} whitelist</strong><span>This module skips the selected entries. Other modules do not.</span></div>` +
+        `<div id="amWlPanes">${panes}</div>` +
+      "</div>"
+    );
+  }
+
   function tabAutomod(settings) {
     const automod = asObject(settings.automod);
     const punishments = asObject(automod.punishments);
     const thresholds = asObject(automod.warn_thresholds);
     const escalations = asObject(automod.escalations);
     const words = asArray(automod.bad_words);
+    const badWordsOn = Object.prototype.hasOwnProperty.call(automod, "bad_words") ? words.length > 0 : true;
+    const rawLimit = Number(automod.mention_limit == null ? 5 : automod.mention_limit);
+    const mentionOn = !(Number.isFinite(rawLimit) && rawLimit >= 1000000);
+    const mentionValue = mentionOn && Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 5;
 
     const moduleRows = AUTOMOD_MODULES.map(([key, label]) => {
       const defaultPunish = key === "anti_spam" || key === "mention_limit" ? "timeout" : "delete";
@@ -284,9 +379,11 @@
           switchRow("am_anti_invite", "Anti-invite", "Delete Discord invite links.", automod.anti_invite !== false) +
           switchRow("am_anti_links", "Anti-links", "Delete links to external websites.", !!automod.anti_links) +
           switchRow("am_caps_filter", "Caps filter", "Delete messages written mostly in capital letters.", automod.caps_filter !== false) +
+          switchRow("am_bad_words_on", "Bad words", "Block messages that contain words from the list below. Add words below to turn this filter on.", badWordsOn) +
+          switchRow("am_mention_limit_on", "Mention limit", "Block messages that mention more members or roles than the limit below.", mentionOn) +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("alert")} Limits and words</h3><div class="form-grid">` +
-        textField("am_mention_limit", "Max mentions per message", automod.mention_limit == null ? 5 : automod.mention_limit, {
+        textField("am_mention_limit", "Max mentions per message", mentionValue, {
           type: "number", min: 1, max: 50,
           hint: "Messages that mention more members than this are removed.",
         }) +
@@ -301,16 +398,17 @@
         '<div class="mod-head"><span>Filter</span><span>Punishment</span><span>Warn limit</span><span>Escalation</span></div>' +
         `<div class="mod-table">${moduleRows}</div>` +
       "</div>" +
-      `<div class="panel-card"><h3>${icon("users")} Ignored channels</h3>` +
-        '<p class="pc-sub">AutoMod does not touch messages in these channels.</p>' +
+      autoModWhitelistSection(settings, automod) +
+      `<div class="panel-card"><h3>${icon("users")} Global ignored channels</h3>` +
+        '<p class="pc-sub">AutoMod does not touch messages in these channels. This applies to every AutoMod module.</p>' +
         channelChecks("am_ignored_channels", settings, asArray(automod.ignored_channels)) +
       "</div>" +
-      `<div class="panel-card"><h3>${icon("tag")} Ignored roles</h3>` +
-        '<p class="pc-sub">AutoMod does not touch messages from members with these roles.</p>' +
+      `<div class="panel-card"><h3>${icon("tag")} Global ignored roles</h3>` +
+        '<p class="pc-sub">AutoMod does not touch messages from members with these roles. This applies to every AutoMod module.</p>' +
         roleChecks("am_ignored_roles", settings, asArray(automod.ignored_roles)) +
       "</div>" +
       `<div class="panel-card"><h3>${icon("code")} Advanced AutoMod settings</h3>` +
-        '<p class="pc-sub">Per-module whitelists are stored here as JSON (<code>module_whitelist</code>). Keep this as <code>{}</code> if you use <code>/am wl</code> in Discord.</p>' +
+        '<p class="pc-sub">Other AutoMod fields that are not shown above are stored here as JSON. Keep this as <code>{}</code> if you do not need extra keys.</p>' +
         textField("am_extra", "Extra AutoMod settings (JSON)", extraJson(automod, AUTOMOD_KNOWN), {
           span: true, textarea: true, rows: 6, mono: true,
         }) +
@@ -342,7 +440,7 @@
   function tabLeveling(settings) {
     const cfg = asObject(settings.level_up_config);
     const levelRoles = asObject(settings.level_roles);
-    const mode = cfg.display_mode === "plain" || cfg.display_mode === "both" ? cfg.display_mode : "embed";
+    const mode = ["embed", "plain", "both"].indexOf(cfg.display_mode) !== -1 ? cfg.display_mode : "both";
     const roleRows = Object.keys(levelRoles).length
       ? Object.keys(levelRoles)
           .sort((a, b) => Number(a) - Number(b))
@@ -371,7 +469,7 @@
           `<div class="field span-2"><label>Roles without XP</label>${roleChecks("lv_xp_rbl", settings, asArray(settings.xp_role_blacklist))}</div>` +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("sparkle")} Level-up message</h3>` +
-        '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{username}</code>, <code>{level}</code>, <code>{xp}</code>, <code>{xp_needed}</code>, <code>{rank}</code>, <code>{servername}</code>.</p>' +
+        '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{level}</code>, <code>{xp}</code>, <code>{xp_needed}</code>, <code>{rank}</code>, <code>{server}</code>.</p>' +
         '<div class="split-layout">' +
           '<div class="form-grid">' +
             fieldWrap("lv_mode", "Display mode", plainSelect("lv_mode", mode, [["embed", "Embed only"], ["plain", "Plain text only"], ["both", "Plain text and embed"]]), "How the level-up message is sent.") +

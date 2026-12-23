@@ -44,13 +44,18 @@
     var amSwitch = byId("am_enabled");
     if (amSwitch) amSwitch.checked = automodOn;
 
+    var badWordsOn = Object.prototype.hasOwnProperty.call(automod, "bad_words")
+      ? asArray(automod.bad_words).length > 0
+      : true;
+    var limitValue = Number(automod.mention_limit == null ? 5 : automod.mention_limit);
+    var mentionOn = !(Number.isFinite(limitValue) && limitValue >= 1000000);
     var count = [
       automod.anti_spam !== false,
       automod.anti_invite !== false,
       automod.anti_links === true,
       automod.caps_filter !== false,
-      asArray(automod.bad_words).length > 0,
-      true,
+      badWordsOn,
+      mentionOn,
     ].filter(Boolean).length;
 
     Array.prototype.forEach.call(el.panels.querySelectorAll("#tab-overview .tile"), function (tile) {

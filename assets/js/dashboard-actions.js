@@ -2,6 +2,9 @@
 "use strict";
 
   /* ------------------------------------------------------- giveaway actions */
+  const GIVEAWAY_BOT_HINT = "The bot has no giveaway API route yet. Add dashboard_extra.py to utils/ on the bot, call dashboard_extra.install(ws_app) in main.py, and restart the bot.";
+  const EMBED_BOT_HINT = "The bot has no embed API route yet. Add dashboard_extra.py to utils/ on the bot, call dashboard_extra.install(ws_app) in main.py, and restart the bot.";
+
   function normalizeGiveaways(data) {
     const raw = Array.isArray(data) ? data : (data && (data.giveaways || data.items)) || data || {};
     const items = [];
@@ -45,7 +48,7 @@
       if (state.current !== guildId) return;
       let message = (error && error.message) || "Could not load giveaways.";
       if (error && error.status === 404) {
-        message = "Giveaways are not available on the bot API yet. The dashboard needs GET /api/guilds/{id}/giveaways on the bot.";
+        message = GIVEAWAY_BOT_HINT;
       }
       state.giveaways[guildId] = { loading: false, items: [], error: message };
     }
@@ -97,7 +100,7 @@
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
       if (error && error.status === 404) {
-        toast("Starting giveaways from the dashboard is not available on the bot API yet.", "err");
+        toast(GIVEAWAY_BOT_HINT, "err");
       } else {
         toast((error && error.message) || "Could not start the giveaway.", "err");
       }
@@ -123,7 +126,7 @@
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
       if (error && error.status === 404) {
-        toast("This giveaway control is not available on the bot API yet.", "err");
+        toast(GIVEAWAY_BOT_HINT, "err");
       } else {
         toast((error && error.message) || "Could not update the giveaway.", "err");
       }
@@ -195,7 +198,7 @@
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
       if (error && error.status === 404) {
-        toast("Sending embeds from the dashboard is not available on the bot API yet.", "err");
+        toast(EMBED_BOT_HINT, "err");
       } else {
         toast((error && error.message) || "Could not send the embed.", "err");
       }
@@ -468,6 +471,10 @@
       if (!panel) return;
       const id = panel.dataset.panel;
       if (id === "embed" || id === "welcome" || id === "leveling") refreshPreviewsFor(id);
+    });
+    el.panels.addEventListener("change", (event) => {
+      const picker = event.target.closest ? event.target.closest("#am_wl_module") : null;
+      if (picker) setAutoModWhitelistModule(picker.value);
     });
   }
 
