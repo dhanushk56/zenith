@@ -1,0 +1,443 @@
+/* Zenith dashboard: guild header, tabs, workspace and the first panel set. */
+"use strict";
+
+  /* -------------------------------------------------------------- rendering */
+  function guildAvatarHtml(guild) {
+    if (guild && guild.icon) return `<img src="${esc(guild.icon)}" alt="">`;
+    return esc(initials(guild && guild.name, 2));
+  }
+
+  function renderGuildList() {
+    if (!el.srvList) return;
+    el.srvList.innerHTML = state.guildIds
+      .map((id) => {
+        const cached = state.cache[id];
+        const name = cached && cached.guild ? cached.guild.name : "Server ••••" + id.slice(-4);
+        const avatar = guildAvatarHtml(cached && cached.guild);
+        return (
+          `<button type="button" class="srv-btn${id === state.current ? " active" : ""}" data-guild="${esc(id)}">` +
+            `<span class="srv-avatar">${avatar}</span>` +
+            `<span style="min-width:0"><strong>${esc(name)}</strong><small>ID ${esc(id)}</small></span>` +
+          `</button>`
+        );
+      })
+      .join("");
+    $$(".srv-btn", el.srvList).forEach((button) => {
+      button.addEventListener("click", () => selectGuild(button.dataset.guild));
+    });
+  }
+
+  function renderGuildHeader(settings) {
+    const guild = settings.guild || {};
+    el.avatar.innerHTML = guild.icon ? `<img src="${esc(guild.icon)}" alt="">` : esc(initials(guild.name, 2));
+    el.name.textContent = guild.name || "Server";
+    el.meta.textContent =
+      `${formatNumber(guild.member_count || 0)} members · Prefix ${settings.prefix || "!!"} · Server ID ${guild.id || state.current}`;
+    el.banner.className = "dash-banner ok";
+    el.banner.innerHTML =
+      icon("check-circle") + `<span>Signed in as ${esc((state.user && state.user.username) || "Discord user")}.</span>`;
+  }
+
+  function renderTabs() {
+    if (!el.tabs) return;
+    el.tabs.innerHTML = TABS.map(
+      (tab) =>
+        `<button type="button" class="dash-tab" data-tab="${tab.id}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
+        `${icon(tab.icon)}<span>${esc(tab.label)}</span></button>`
+    ).join("");
+  }
+
+  function switchTab(tab) {
+    if (!TABS.some((item) => item.id === tab)) tab = "overview";
+    state.tab = tab;
+    if (!el.tabs || !el.panels) return;
+    $$(".dash-tab", el.tabs).forEach((button) => {
+      const active = button.dataset.tab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    $$(".dash-panel", el.panels).forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === tab));
+    if (tab === "giveaways") {
+      const cached = state.giveaways[state.current];
+      if (!cached) loadGiveaways();
+    }
+    refreshPreviewsFor(tab);
+  }
+
+  function refreshPreviewsFor(tab) {
+    if (tab === "embed") refreshEmbedPreview();
+    if (tab === "welcome") refreshWelcomePreviews();
+    if (tab === "leveling") refreshLevelPreview();
+  }
+
+  function panelShell(tabId, body) {
+    const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : "settings";
+    return (
+      `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
+      body +
+      "</form>"
+    );
+  }
+
+  function renderWorkspace() {
+    const settings = state.cache[state.current];
+    if (!settings) return;
+    renderGuildList();
+    renderGuildHeader(settings);
+    renderTabs();
+    const renderers = {
+      overview: tabOverview,
+      general: tabGeneral,
+      welcome: tabWelcome,
+      automod: tabAutomod,
+      logging: tabLogging,
+      leveling: tabLeveling,
+      tickets: tabTickets,
+      applications: tabApplications,
+      verification: tabVerification,
+      antinuke: tabAntinuke,
+      counting: tabCounting,
+      jtc: tabJtc,
+      giveaways: tabGiveaways,
+      embed: tabEmbed,
+      utilities: tabUtilities,
+    };
+    el.panels.innerHTML = TABS.map((tab) => {
+      const render = renderers[tab.id];
+      const body = render ? render(settings) : "";
+      return panelShell(tab.id, body);
+    }).join("");
+    switchTab(state.tab);
+  }
+
+  /* ---------------------------------------------------------------- panels */
+  function tabOverview(settings) {
+    const automod = asObject(settings.automod);
+    const automodCount = [
+      automod.anti_spam !== false,
+      automod.anti_invite !== false,
+      automod.anti_links === true,
+      automod.caps_filter !== false,
+      asArray(automod.bad_words).length > 0,
+      automod.mention_limit != null,
+    ].filter(Boolean).length;
+    const levelRoles = Object.keys(asObject(settings.level_roles)).length;
+    const applications = Object.keys(asObject(settings.applications)).length;
+    const welcomeActive = settings.welcome_enabled !== false && !!settings.welcome_channel;
+    const modChannel = settings.mod_log_channel || asObject(settings.logging).channel;
+
+    const tiles = [
+      ["Prefix", settings.prefix || "!!", "Command prefix"],
+      ["Members", formatNumber((settings.guild || {}).member_count || 0), "In this server"],
+      ["Welcome channel", channelName(settings, settings.welcome_channel) || "Off", welcomeActive ? "Greeting new members" : "Not active"],
+      ["Mod logs", channelName(settings, modChannel) || "Not set", asObject(settings.logging).enabled ? "Logging is on" : "Logging is off"],
+      ["AutoMod", automod.enabled ? "On" : "Off", `${automodCount}/6 filters enabled`],
+      ["Leveling", settings.leveling_enabled ? "On" : "Off", `${levelRoles} role reward${levelRoles === 1 ? "" : "s"}`],
+      ["Applications", String(applications), applications ? "Forms configured" : "No forms yet"],
+      ["Tickets", settings.ticket_category || "Tickets", "Ticket category name"],
+    ];
+
+    const modules = [
+      ["Welcome system", settings.welcome_enabled !== false && !!settings.welcome_channel, "welcome"],
+      ["Goodbye messages", !!settings.goodbye_channel, "general"],
+      ["Welcome DM", !!settings.welcome_dm, "welcome"],
+      ["AutoMod", !!automod.enabled, "automod"],
+      ["Logging", !!asObject(settings.logging).enabled, "logging"],
+      ["Leveling", !!settings.leveling_enabled, "leveling"],
+      ["Applications", applications > 0, "applications"],
+      ["Tickets", !!asObject(settings.ticket_type_roles) && (Object.keys(asObject(settings.ticket_type_roles)).length > 0 || asArray(settings.ticket_staff_roles).length > 0), "tickets"],
+      ["Verification", !!settings.verification_role_id, "verification"],
+      ["Anti-Nuke", !!asObject(settings.antinuke).enabled, "antinuke"],
+      ["Invite tracking", !!settings.invite_log_channel, "general"],
+      ["Counting", !!(asObject(settings.counting).channel), "counting"],
+      ["Join to Create", !!(asObject(settings.jtc).jtc_channel), "jtc"],
+      ["Auto-translate", Object.values(asObject(settings.autotranslate)).some((item) => item && item.enabled), "utilities"],
+      ["Forum auto-lock", Object.keys(asObject(settings.forum_auto_lock)).length > 0, "utilities"],
+    ];
+
+    return (
+      '<div class="tile-grid">' +
+        tiles
+          .map(
+            ([label, value, sub]) =>
+              `<div class="tile"><div class="tile-label">${esc(label)}</div><div class="tile-value">${esc(value)}</div><div class="tile-sub">${esc(sub)}</div></div>`
+          )
+          .join("") +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("activity")} Module snapshot</h3>` +
+        '<p class="pc-sub">A live look at what is switched on for this server. Open a module tab to change it.</p>' +
+        '<div class="switch-list">' +
+          modules
+            .map(
+              ([label, on, tab]) =>
+                `<div class="switch-row"><div><strong>${esc(label)}</strong></div>` +
+                `<div class="row-end">${pill(on)}<button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-tab="${tab}">Manage</button></div></div>`
+            )
+            .join("") +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("gift")} Quick tools</h3>` +
+        '<p class="pc-sub">Jump straight to the tools you use most.</p>' +
+        '<div class="quick-grid">' +
+          `<button type="button" class="quick-card" data-action="goto" data-tab="embed">${icon("wand")}<strong>Embed builder</strong><span>Design an embed, see it live and send it to a channel.</span></button>` +
+          `<button type="button" class="quick-card" data-action="goto" data-tab="giveaways">${icon("gift")}<strong>Giveaways</strong><span>Start a giveaway, end it early or reroll winners.</span></button>` +
+          `<button type="button" class="quick-card" data-action="goto" data-tab="welcome">${icon("sparkle")}<strong>Welcome messages</strong><span>Edit greetings, goodbyes and auto roles.</span></button>` +
+          `<button type="button" class="quick-card" data-action="goto" data-tab="automod">${icon("shield")}<strong>AutoMod</strong><span>Filters, punishments, thresholds and whitelists.</span></button>` +
+        "</div></div>"
+    );
+  }
+
+  function tabGeneral(settings) {
+    const channels = CHANNEL_FIELDS.map(([key, label, hint]) =>
+      channelSelect("g_" + key, label, settings[key], settings, hint)
+    ).join("");
+
+    return (
+      `<div class="panel-card"><h3>${icon("sliders")} Channels</h3>` +
+        '<p class="pc-sub">Where Zenith posts logs and messages. Channels come from your server.</p>' +
+        `<div class="form-grid">${channels}` +
+          textField("g_ticket_category", "Ticket category name", settings.ticket_category || "Tickets", {
+            hint: "The Discord category that holds new ticket channels.",
+          }) +
+          textField("g_prefix", "Server prefix", settings.prefix || "!!", {
+            maxlength: 5,
+            hint: "Premium servers can add up to 5 prefixes. This form updates the main one.",
+          }) +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("clock")} Support hours</h3>` +
+        '<p class="pc-sub">Shown in the ticket panel and reminders. Use a time like <code>09:00</code> or a minute count.</p>' +
+        '<div class="form-grid">' +
+          textField("g_support_start", "Support starts", settings.support_start == null ? "" : settings.support_start, { placeholder: "09:00" }) +
+          textField("g_support_end", "Support ends", settings.support_end == null ? "" : settings.support_end, { placeholder: "17:00" }) +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("gear")} Core switches</h3><div class="switch-list">` +
+        switchRow("g_welcome_enabled", "Welcome messages", "Greet new members when they join the server.", settings.welcome_enabled !== false) +
+        switchRow("g_welcome_embed", "Embed style welcome", "Send welcome messages as embeds instead of plain text.", settings.welcome_embed !== false) +
+        switchRow("g_goodbye_embed", "Embed style goodbye", "Send goodbye messages as embeds instead of plain text.", settings.goodbye_embed !== false) +
+      "</div></div>" +
+      saveActions("Save general settings")
+    );
+  }
+
+  function tabWelcome(settings) {
+    const autoroles = asArray(settings.autoroles);
+    return (
+      `<div class="panel-card"><h3>${icon("sparkle")} Welcome message</h3>` +
+        '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{username}</code>, <code>{servername}</code>, <code>{id}</code>.</p>' +
+        '<div class="split-layout">' +
+          '<div class="form-grid">' +
+            textField("w_title", "Embed title", settings.welcome_embed_title, { span: true }) +
+            textField("w_desc", "Embed description", settings.welcome_embed_description, { span: true, textarea: true, rows: 3 }) +
+            textField("w_footer", "Embed footer", settings.welcome_embed_footer) +
+            textField("w_outside", "Text outside the embed", settings.welcome_outside_content) +
+            textField("w_welcome_dm", "Direct message to new members", settings.welcome_dm, {
+              span: true,
+              textarea: true,
+              rows: 2,
+              hint: "Leave empty to turn welcome DMs off.",
+            }) +
+          "</div>" +
+          `<div class="preview-col"><span class="preview-label">Live preview</span><div class="dc-preview" id="wPreviewWelcome"></div></div>` +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("message")} Goodbye message</h3>` +
+        '<div class="split-layout">' +
+          '<div class="form-grid">' +
+            textField("w_gb_desc", "Embed description", settings.goodbye_embed_description, { span: true, textarea: true, rows: 2 }) +
+            textField("w_gb_footer", "Embed footer", settings.goodbye_embed_footer) +
+            textField("w_gb_outside", "Text outside the embed", settings.goodbye_outside_content, { span: true }) +
+          "</div>" +
+          `<div class="preview-col"><span class="preview-label">Live preview</span><div class="dc-preview" id="wPreviewGoodbye"></div></div>` +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("users")} Auto roles</h3>` +
+        '<p class="pc-sub">Roles given to every new member when they join. Use <code>/autoroles</code> in Discord for the full picker.</p>' +
+        roleChecks("w_autoroles", settings, autoroles) +
+      "</div>" +
+      saveActions("Save welcome settings")
+    );
+  }
+
+  function tabAutomod(settings) {
+    const automod = asObject(settings.automod);
+    const punishments = asObject(automod.punishments);
+    const thresholds = asObject(automod.warn_thresholds);
+    const escalations = asObject(automod.escalations);
+    const words = asArray(automod.bad_words);
+
+    const moduleRows = AUTOMOD_MODULES.map(([key, label]) => {
+      const defaultPunish = key === "anti_spam" || key === "mention_limit" ? "timeout" : "delete";
+      const defaultEsc = key === "anti_links" || key === "bad_words" || key === "anti_invite" ? "kick" : "timeout";
+      return (
+        `<div class="mod-row">` +
+          `<span class="mod-name">${esc(label)}</span>` +
+          plainSelect("am_punish_" + key, punishments[key] || defaultPunish, AUTOMOD_PUNISH, ' aria-label="' + esc(label) + ' punishment"') +
+          `<input id="am_thresh_${key}" type="number" min="1" max="20" value="${esc(thresholds[key] == null ? 3 : thresholds[key])}" aria-label="${esc(label)} warn threshold">` +
+          plainSelect("am_esc_" + key, escalations[key] || defaultEsc, AUTOMOD_PUNISH, ' aria-label="' + esc(label) + ' escalation"') +
+        `</div>`
+      );
+    }).join("");
+
+    return (
+      `<div class="panel-card"><h3>${icon("shield")} AutoMod modules</h3>` +
+        '<p class="pc-sub">Filters run on every message unless a channel, role or member is whitelisted with <code>/am wl</code>.</p>' +
+        '<div class="switch-list">' +
+          switchRow("am_enabled", "Enable AutoMod", "Master switch for every AutoMod filter on this server.", !!automod.enabled) +
+          switchRow("am_anti_spam", "Anti-spam", "Delete repeated messages sent in quick succession.", automod.anti_spam !== false) +
+          switchRow("am_anti_invite", "Anti-invite", "Delete Discord invite links.", automod.anti_invite !== false) +
+          switchRow("am_anti_links", "Anti-links", "Delete links to external websites.", !!automod.anti_links) +
+          switchRow("am_caps_filter", "Caps filter", "Delete messages written mostly in capital letters.", automod.caps_filter !== false) +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("alert")} Limits and words</h3><div class="form-grid">` +
+        textField("am_mention_limit", "Max mentions per message", automod.mention_limit == null ? 5 : automod.mention_limit, {
+          type: "number", min: 1, max: 50,
+          hint: "Messages that mention more members than this are removed.",
+        }) +
+        channelSelect("am_log_channel", "AutoMod log channel", automod.log_channel, settings, "Where AutoMod actions and escalations are logged.") +
+        textField("am_bad_words", "Blocked words", words.join(", "), {
+          span: true, textarea: true, rows: 3,
+          hint: "Separate words with commas or new lines. The bot blocks any message that contains one of these words.",
+        }) +
+      "</div></div>" +
+      `<div class="panel-card"><h3>${icon("gavel")} Punishments and escalation</h3>` +
+        '<p class="pc-sub">First column: action on a single bad message. Middle: warns before escalation. Last column: action when the warn threshold is reached. Timeouts use the server default length.</p>' +
+        '<div class="mod-head"><span>Filter</span><span>Punishment</span><span>Warn limit</span><span>Escalation</span></div>' +
+        `<div class="mod-table">${moduleRows}</div>` +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("users")} Ignored channels</h3>` +
+        '<p class="pc-sub">AutoMod does not touch messages in these channels.</p>' +
+        channelChecks("am_ignored_channels", settings, asArray(automod.ignored_channels)) +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("tag")} Ignored roles</h3>` +
+        '<p class="pc-sub">AutoMod does not touch messages from members with these roles.</p>' +
+        roleChecks("am_ignored_roles", settings, asArray(automod.ignored_roles)) +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("code")} Advanced AutoMod settings</h3>` +
+        '<p class="pc-sub">Per-module whitelists are stored here as JSON (<code>module_whitelist</code>). Keep this as <code>{}</code> if you use <code>/am wl</code> in Discord.</p>' +
+        textField("am_extra", "Extra AutoMod settings (JSON)", extraJson(automod, AUTOMOD_KNOWN), {
+          span: true, textarea: true, rows: 6, mono: true,
+        }) +
+      "</div>" +
+      saveActions("Save AutoMod settings")
+    );
+  }
+
+  function tabLogging(settings) {
+    const logging = asObject(settings.logging);
+    return (
+      `<div class="panel-card"><h3>${icon("book")} Logging</h3>` +
+        '<p class="pc-sub">Zenith posts a log entry for each event you switch on. The bot must be able to view and send messages in the log channel.</p>' +
+        '<div class="switch-list">' +
+          switchRow("log_enabled", "Enable logging", "Master switch for server event logs.", !!logging.enabled) +
+        "</div>" +
+        '<div class="form-grid" style="margin-top:16px">' +
+          channelSelect("log_channel", "Log channel", logging.channel, settings, "All log events go to this channel.") +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("sliders")} Events</h3>` +
+        '<p class="pc-sub">Choose which events create a log entry.</p>' +
+        '<div class="event-grid">' +
+          LOG_EVENTS.map(([key, label]) => toggleRow("log_evt_" + key, label, logging[key] !== false)).join("") +
+        "</div></div>" +
+      saveActions("Save logging settings")
+    );
+  }
+
+  function tabLeveling(settings) {
+    const cfg = asObject(settings.level_up_config);
+    const levelRoles = asObject(settings.level_roles);
+    const mode = cfg.display_mode === "plain" || cfg.display_mode === "both" ? cfg.display_mode : "embed";
+    const roleRows = Object.keys(levelRoles).length
+      ? Object.keys(levelRoles)
+          .sort((a, b) => Number(a) - Number(b))
+          .map((level) => levelRoleRowHtml(level, levelRoles[level], settings))
+          .join("")
+      : levelRoleRowHtml("", "", settings);
+
+    return (
+      `<div class="panel-card"><h3>${icon("chart")} Leveling</h3>` +
+        '<p class="pc-sub">Members earn XP from messages on a cooldown. Use <code>/lv</code> in Discord to view ranks and leaderboards.</p>' +
+        '<div class="switch-list">' +
+          switchRow("lv_enabled", "Enable leveling", "Track XP and announce level-ups for this server.", !!settings.leveling_enabled) +
+        "</div>" +
+        '<div class="form-grid" style="margin-top:16px">' +
+          channelSelect("lv_channel", "Level-up channel", settings.level_channel, settings, "Leave empty to post level-up messages in the channel where the member chatted.") +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("star")} Level role rewards</h3>` +
+        '<p class="pc-sub">Give a role when a member reaches a level. Remove a row with the X button.</p>' +
+        `<div class="row-list" id="lvRoleRows">${roleRows}</div>` +
+        `<button type="button" class="btn btn-ghost btn-sm" data-action="add-level-role">${icon("plus")} Add role reward</button>` +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("lock")} XP blacklists</h3>` +
+        '<p class="pc-sub">Messages in these channels, and messages from members with these roles, do not earn XP.</p>' +
+        '<div class="form-grid">' +
+          `<div class="field span-2"><label>Channels without XP</label>${channelChecks("lv_xp_bl", settings, asArray(settings.xp_blacklist))}</div>` +
+          `<div class="field span-2"><label>Roles without XP</label>${roleChecks("lv_xp_rbl", settings, asArray(settings.xp_role_blacklist))}</div>` +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("sparkle")} Level-up message</h3>` +
+        '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{username}</code>, <code>{level}</code>, <code>{xp}</code>, <code>{xp_needed}</code>, <code>{rank}</code>, <code>{servername}</code>.</p>' +
+        '<div class="split-layout">' +
+          '<div class="form-grid">' +
+            fieldWrap("lv_mode", "Display mode", plainSelect("lv_mode", mode, [["embed", "Embed only"], ["plain", "Plain text only"], ["both", "Plain text and embed"]]), "How the level-up message is sent.") +
+            textField("lv_outside", "Text outside the embed", cfg.outside_text == null ? "{user}" : cfg.outside_text, { hint: "Ping or content sent above the embed. Use {user} to mention the member." }) +
+            textField("lv_title", "Embed title", cfg.embed_title == null ? "⬆️ Level Up!" : cfg.embed_title) +
+            textField("lv_color", "Embed color", cfg.embed_color || "", { placeholder: "#60c2fa", hint: "Six digit hex color. Leave empty for the default gold." }) +
+            textField("lv_desc", "Embed description", cfg.embed_description == null ? "🎉 {user} reached **Level {level}**!" : cfg.embed_description, { span: true, textarea: true, rows: 3 }) +
+            textField("lv_footer", "Embed footer", cfg.embed_footer || "", { span: true }) +
+          "</div>" +
+          `<div class="preview-col"><span class="preview-label">Live preview</span><div class="dc-preview" id="lvPreview"></div></div>` +
+        "</div></div>" +
+      saveActions("Save leveling settings")
+    );
+  }
+
+  function levelRoleRowHtml(level, roleId, settings) {
+    return (
+      `<div class="row-item lv-role-row">` +
+        `<input class="lv-level" type="number" min="1" max="1000" value="${esc(level === "" || level == null ? "" : level)}" placeholder="Level" aria-label="Level">` +
+        `<select class="lv-role" aria-label="Reward role">${roleOptions(settings, roleId, "Choose role")}</select>` +
+        `<button type="button" class="icon-btn" data-action="remove-row" aria-label="Remove reward">${icon("x")}</button>` +
+      `</div>`
+    );
+  }
+
+  function ticketTypeRowHtml(type, roleId, settings) {
+    return (
+      `<div class="row-item tk-type-row">` +
+        `<input class="tk-type-name" type="text" maxlength="60" value="${esc(type || "")}" placeholder="Type name, for example General" aria-label="Ticket type">` +
+        `<select class="tk-type-role" aria-label="Role for this type">${roleOptions(settings, roleId, "Choose role")}</select>` +
+        `<button type="button" class="icon-btn" data-action="remove-row" aria-label="Remove ticket type">${icon("x")}</button>` +
+      `</div>`
+    );
+  }
+
+  function tabTickets(settings) {
+    const typeRoles = asObject(settings.ticket_type_roles);
+    const rows = Object.keys(typeRoles).length
+      ? Object.keys(typeRoles).map((type) => ticketTypeRowHtml(type, typeRoles[type], settings)).join("")
+      : ticketTypeRowHtml("", "", settings);
+
+    return (
+      `<div class="panel-card"><h3>${icon("ticket")} Ticket basics</h3>` +
+        '<p class="pc-sub">Tickets create a private channel inside the ticket category. Use <code>/tkt</code> in Discord for transcripts, adding members and closing.</p>' +
+        '<div class="form-grid">' +
+          textField("tk_category", "Ticket category name", settings.ticket_category || "Tickets", { hint: "The Discord category that holds new ticket channels." }) +
+          channelSelect("tk_log_channel", "Ticket log channel", settings.ticket_log_channel, settings, "Ticket opens, closes, transcripts and reviews are logged here.") +
+        "</div></div>" +
+      `<div class="panel-card"><h3>${icon("users")} Staff roles</h3>` +
+        '<p class="pc-sub">These roles can see and manage every ticket.</p>' +
+        roleChecks("tk_staff_roles", settings, asArray(settings.ticket_staff_roles)) +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("layers")} Ticket types</h3>` +
+        '<p class="pc-sub">Each type gets its own button and its own staff role. Leave the type name empty to skip a row.</p>' +
+        `<div class="row-list" id="tkTypeRows">${rows}</div>` +
+        `<button type="button" class="btn btn-ghost btn-sm" data-action="add-tk-type">${icon("plus")} Add ticket type</button>` +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("code")} Ticket categories</h3>` +
+        '<p class="pc-sub">Full ticket category settings as JSON. This controls the category list shown in the ticket panel.</p>' +
+        textField("tk_categories", "Ticket categories (JSON)", JSON.stringify(asObject(settings.ticket_categories), null, 2), { span: true, textarea: true, rows: 8, mono: true }) +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("sliders")} Ticket customization</h3>` +
+        '<p class="pc-sub">Panel text, questions and form fields as JSON. Keep this as <code>{}</code> to use the defaults.</p>' +
+        textField("tk_customization", "Ticket customization (JSON)", JSON.stringify(asObject(settings.ticket_customization), null, 2), { span: true, textarea: true, rows: 8, mono: true }) +
+      "</div>" +
+      saveActions("Save ticket settings")
+    );
+  }
+

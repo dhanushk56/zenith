@@ -1,11 +1,10 @@
 /* Zenith: server dashboard. Uses the site-wide Discord login (ZenithAuth). */
-(function () {
-  "use strict";
+"use strict";
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
   const esc = window.zenithEsc || ((value) => String(value == null ? "" : value));
-  const icon = (name) => (window.zenithIcon ? window.zenithIcon(name) : "");
+  const icon = (name, cls = "") => (window.zenithIcon ? window.zenithIcon(name, cls) : "");
   const auth = window.ZenithAuth;
 
   const CHANNEL_FIELDS = [
@@ -21,6 +20,113 @@
     ["forum_lock_log_channel", "Forum lock log channel", "Auto-lock events from the forum lock module."],
   ];
 
+  const TABS = [
+    { id: "overview", label: "Overview", icon: "activity" },
+    { id: "general", label: "General", icon: "gear" },
+    { id: "welcome", label: "Welcome", icon: "sparkle" },
+    { id: "automod", label: "AutoMod", icon: "shield" },
+    { id: "logging", label: "Logging", icon: "book" },
+    { id: "leveling", label: "Leveling", icon: "chart" },
+    { id: "tickets", label: "Tickets", icon: "ticket" },
+    { id: "applications", label: "Applications", icon: "clipboard" },
+    { id: "verification", label: "Verification", icon: "check-circle" },
+    { id: "antinuke", label: "Anti-Nuke", icon: "shield-off" },
+    { id: "counting", label: "Counting", icon: "layers" },
+    { id: "jtc", label: "Join to Create", icon: "users" },
+    { id: "giveaways", label: "Giveaways", icon: "gift" },
+    { id: "embed", label: "Embed Builder", icon: "wand" },
+    { id: "utilities", label: "Utilities", icon: "globe" },
+  ];
+
+  const AUTOMOD_MODULES = [
+    ["anti_spam", "Anti-spam"],
+    ["anti_invite", "Anti-invite"],
+    ["anti_links", "Anti-links"],
+    ["caps_filter", "Caps filter"],
+    ["bad_words", "Bad words"],
+    ["mention_limit", "Mention limit"],
+  ];
+
+  const AUTOMOD_PUNISH = [
+    ["delete", "Delete message"],
+    ["warn", "Warn"],
+    ["timeout", "Timeout"],
+    ["kick", "Kick"],
+    ["ban", "Ban"],
+  ];
+
+  const AUTOMOD_KNOWN = [
+    "enabled", "anti_spam", "anti_invite", "anti_links", "caps_filter", "mention_limit",
+    "bad_words", "log_channel", "ignored_roles", "ignored_channels", "punishments",
+    "warn_thresholds", "escalations",
+  ];
+
+  const LOG_EVENTS = [
+    ["message_delete", "Message deleted"],
+    ["message_edit", "Message edited"],
+    ["member_join", "Member joined"],
+    ["member_leave", "Member left"],
+    ["member_ban", "Member banned"],
+    ["member_unban", "Member unbanned"],
+    ["role_create", "Role created"],
+    ["role_delete", "Role deleted"],
+    ["role_update", "Role updated"],
+    ["channel_create", "Channel created"],
+    ["channel_delete", "Channel deleted"],
+    ["channel_update", "Channel updated"],
+    ["voice_join", "Voice join"],
+    ["voice_leave", "Voice leave"],
+    ["voice_move", "Voice moved"],
+    ["nickname_change", "Nickname changed"],
+    ["member_role_update", "Member roles updated"],
+    ["invite_create", "Invite created"],
+    ["invite_delete", "Invite deleted"],
+  ];
+
+  const ANTINUKE_EVENTS = [
+    ["ban", "Ban", 1],
+    ["kick", "Kick", 1],
+    ["prune", "Prune members", 1],
+    ["bot_add", "Bot added", 1],
+    ["role_dangerous_perms", "Role given dangerous permissions", 2],
+    ["guild_update", "Server updated", 2],
+    ["webhook_create", "Webhook created", 2],
+    ["integration_add", "Integration added", 2],
+    ["channel_create", "Channel created", 3],
+    ["channel_delete", "Channel deleted", 3],
+    ["channel_update", "Channel updated", 3],
+    ["role_create", "Role created", 3],
+    ["role_delete", "Role deleted", 3],
+    ["role_update", "Role updated", 3],
+    ["webhook_update", "Webhook updated", 3],
+    ["webhook_delete", "Webhook deleted", 3],
+    ["member_update", "Member updated", 3],
+    ["mention_everyone", "Mention everyone", 3],
+    ["member_dangerous_perms", "Member given dangerous permissions", 2],
+    ["sticker_update", "Sticker updated", 5],
+    ["emoji_update", "Emoji updated", 5],
+  ];
+
+  const ANTINUKE_KNOWN = [
+    "enabled", "punishment", "duration", "log_channel", "global_whitelist",
+    "global_whitelist_roles", "forbidden_channels", "forbidden_categories", "event_config",
+  ];
+
+  const ANTINUKE_PUNISH = [
+    ["warn", "Warn"],
+    ["timeout", "Timeout"],
+    ["strip_roles", "Remove roles"],
+    ["kick", "Kick"],
+    ["softban", "Softban"],
+    ["ban", "Ban"],
+  ];
+
+  const APP_TEMPLATE = JSON.stringify({
+    open: true,
+    description: "Tell members what this form is for.",
+    questions: [],
+  }, null, 2);
+
   const el = {
     connect: $("#dashConnect"),
     app: $("#dashApp"),
@@ -34,10 +140,9 @@
     name: $("#dashGuildName"),
     meta: $("#dashGuildMeta"),
     banner: $("#dashBanner"),
-    tabs: $$(".dash-tab"),
-    panels: $$(".dash-panel"),
+    tabs: $("#dashTabs"),
+    panels: $("#dashPanels"),
   };
-  if (!el.app) return;
 
   const state = {
     user: null,
@@ -47,6 +152,9 @@
     tab: "overview",
     requestSeq: 0,
     ready: false,
+    giveaways: {},
+    appEdit: null,
+    appsError: "",
   };
 
   const base = () => (auth && auth.apiBase) || "";
@@ -64,6 +172,11 @@
     if (value === "" || value == null) return null;
     return /^\d+$/.test(String(value)) ? Number(value) : String(value);
   };
+  const timeValue = (id) => {
+    const raw = valueOf(id).trim();
+    if (!raw) return null;
+    return /^\d+$/.test(raw) ? Number(raw) : raw;
+  };
   const formatNumber = (value) => {
     const number = Number(value);
     return Number.isFinite(number) ? number.toLocaleString("en-US") : "N/A";
@@ -73,8 +186,18 @@
     const channel = (settings.channels || []).find((item) => String(item.id) === String(id));
     return channel ? "#" + channel.name : "Deleted channel";
   };
+  const roleName = (settings, id) => {
+    if (!id) return null;
+    const role = (settings.roles || []).find((item) => String(item.id) === String(id));
+    return role ? role.name : "Deleted role";
+  };
   const initials = (name, length = 2) =>
     String(name || "S").replace(/[^a-z0-9]/gi, "").slice(0, length).toUpperCase() || "S";
+  const asArray = (value) => (Array.isArray(value) ? value : []);
+  const asObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const selectedValues = (name) =>
+    $$('input[name="' + name + '"]:checked').map((input) => input.value);
+  const getSettings = () => state.cache[state.current] || {};
 
   function errorDetail(data, fallback) {
     if (!data) return fallback;
@@ -87,6 +210,27 @@
     const error = new Error(message);
     error.status = res.status;
     return error;
+  }
+
+  function toast(message, type) {
+    if (window.zenithToast) window.zenithToast(message, type || "");
+  }
+
+  function guildPath(suffix) {
+    return `/api/guilds/${encodeURIComponent(state.current)}${suffix || ""}`;
+  }
+
+  async function apiJson(path, options = {}) {
+    const init = { method: options.method || "GET" };
+    if (options.body !== undefined) {
+      const payload = Object.assign({}, options.body);
+      if (state.user) payload.user_id = state.user.id;
+      init.body = JSON.stringify(payload);
+    }
+    const res = await auth.apiFetch(base() + path, init);
+    if (!res.ok) throw await readError(res, `Request failed (${res.status}).`);
+    if (res.status === 204) return null;
+    try { return await res.json(); } catch (_) { return null; }
   }
 
   /* ------------------------------------------------------------ view state */
@@ -112,7 +256,12 @@
     state.current = null;
     state.tab = "overview";
     state.requestSeq += 1;
+    state.giveaways = {};
+    state.appEdit = null;
+    state.appsError = "";
     if (el.srvList) el.srvList.innerHTML = "";
+    if (el.tabs) el.tabs.innerHTML = "";
+    if (el.panels) el.panels.innerHTML = "";
     setConnectError("");
     showConnect();
   }
@@ -160,6 +309,7 @@
     state.cache = {};
     state.current = null;
     state.tab = "overview";
+    state.giveaways = {};
     showApp();
     document.dispatchEvent(new Event("zenith:refresh-stats"));
     await selectGuild(ids[0]);
@@ -201,6 +351,8 @@
     const guildId = String(id);
     state.current = guildId;
     state.tab = "overview";
+    state.appEdit = null;
+    state.appsError = "";
     renderGuildList();
 
     if (!state.cache[guildId]) {
@@ -217,7 +369,7 @@
           failSession("Your Discord login expired. Sign in again.");
           return;
         }
-        if (window.zenithToast) window.zenithToast((error && error.message) || "Could not load this server.", "err");
+        toast((error && error.message) || "Could not load this server.", "err");
         el.name.textContent = "Could not load server";
         return;
       }
@@ -233,13 +385,14 @@
       const settings = await fetchSettings(guildId);
       if (state.current !== guildId || !state.user) return;
       state.cache[guildId] = settings;
+      state.giveaways[guildId] = null;
       renderWorkspace();
-      if (window.zenithToast) window.zenithToast("Server settings reloaded.", "ok");
+      toast("Server settings reloaded.", "ok");
     } catch (error) {
       if (error && error.status === 401) {
         failSession("Your Discord login expired. Sign in again.");
-      } else if (window.zenithToast) {
-        window.zenithToast((error && error.message) || "Could not reload the server.", "err");
+      } else {
+        toast((error && error.message) || "Could not reload the server.", "err");
       }
     } finally {
       el.reloadBtn.disabled = false;
@@ -247,12 +400,11 @@
   }
 
   function mergeSettings(settings, patch) {
+    const mergeKeys = ["automod", "logging", "counting", "jtc", "antinuke", "autotranslate"];
     Object.keys(patch).forEach((key) => {
       if (key === "user_id") return;
-      if (key === "automod") {
-        settings.automod = Object.assign({}, settings.automod || {}, patch.automod);
-      } else if (key === "prefix") {
-        settings.prefix = patch.prefix;
+      if (mergeKeys.indexOf(key) !== -1) {
+        settings[key] = Object.assign({}, asObject(settings[key]), asObject(patch[key]));
       } else {
         settings[key] = patch[key];
       }
@@ -265,7 +417,7 @@
     button.disabled = true;
     button.textContent = "Saving…";
     try {
-      const res = await auth.apiFetch(`${base()}/api/guilds/${encodeURIComponent(state.current)}/settings`, {
+      const res = await auth.apiFetch(`${base()}${guildPath("/settings")}`, {
         method: "POST",
         body: JSON.stringify(Object.assign({ user_id: state.user.id }, data)),
       });
@@ -274,228 +426,25 @@
       if (!state.cache[guildId]) return;
       mergeSettings(state.cache[guildId], data);
       renderWorkspace();
-      if (window.zenithToast) window.zenithToast("Settings saved to the bot.", "ok");
+      toast("Settings saved to the bot.", "ok");
     } catch (error) {
       if (error && error.status === 401) {
         failSession("Your Discord login expired. Sign in again.");
-      } else if (window.zenithToast) {
-        window.zenithToast((error && error.message) || "Could not save settings.", "err");
+      } else {
+        toast((error && error.message) || "Could not save settings.", "err");
       }
     } finally {
-      button.disabled = false;
-      button.innerHTML = original;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.innerHTML = original;
+      }
     }
   }
 
-  /* -------------------------------------------------------------- rendering */
-  function guildAvatarHtml(guild, id) {
-    if (guild && guild.icon) return `<img src="${esc(guild.icon)}" alt="">`;
-    return esc(initials(guild && guild.name, 2));
-  }
-
-  function renderGuildList() {
-    if (!el.srvList) return;
-    el.srvList.innerHTML = state.guildIds
-      .map((id) => {
-        const cached = state.cache[id];
-        const name = cached && cached.guild ? cached.guild.name : "Server ••••" + id.slice(-4);
-        const avatar = guildAvatarHtml(cached && cached.guild, id);
-        return (
-          `<button type="button" class="srv-btn${id === state.current ? " active" : ""}" data-guild="${esc(id)}">` +
-            `<span class="srv-avatar">${avatar}</span>` +
-            `<span style="min-width:0"><strong>${esc(name)}</strong><small>ID ${esc(id)}</small></span>` +
-          `</button>`
-        );
-      })
-      .join("");
-    $$(".srv-btn", el.srvList).forEach((button) => {
-      button.addEventListener("click", () => selectGuild(button.dataset.guild));
-    });
-  }
-
-  function renderGuildHeader(settings) {
-    const guild = settings.guild || {};
-    el.avatar.innerHTML = guild.icon ? `<img src="${esc(guild.icon)}" alt="">` : esc(initials(guild.name, 2));
-    el.name.textContent = guild.name || "Server";
-    el.meta.textContent =
-      `${formatNumber(guild.member_count || 0)} members · Prefix ${settings.prefix || "!!"} · Server ID ${guild.id || state.current}`;
-    el.banner.className = "dash-banner ok";
-    el.banner.innerHTML =
-      icon("check-circle") + `<span>Signed in as ${esc((state.user && state.user.username) || "Discord user")}.</span>`;
-  }
-
-  function tabOverview(settings) {
-    const automod = settings.automod || {};
-    const automodCount = ["enabled", "anti_spam", "anti_invite", "anti_links", "caps_filter"].filter(
-      (key) => automod[key]
-    ).length;
-    const levelRoles = Object.keys(settings.level_roles || {}).length;
-    const applications = Object.keys(settings.applications || {}).length;
-    const welcomeActive = settings.welcome_enabled !== false && !!settings.welcome_channel;
-
-    const tiles = [
-      ["Prefix", settings.prefix || "!!", "Command prefix"],
-      ["Members", formatNumber((settings.guild || {}).member_count || 0), "In this server"],
-      ["Welcome channel", channelName(settings, settings.welcome_channel) || "Off", welcomeActive ? "Greeting new members" : "Not active"],
-      ["Mod logs", channelName(settings, settings.mod_log_channel) || "Not set", (settings.logging || {}).enabled ? "Logging is on" : "Logging is off"],
-      ["AutoMod", `${automodCount}/5`, automod.enabled ? "Modules switched on" : "AutoMod disabled"],
-      ["Leveling", settings.leveling_enabled ? "On" : "Off", `${levelRoles} role reward${levelRoles === 1 ? "" : "s"}`],
-      ["Applications", String(applications), applications ? "Forms configured" : "No forms yet"],
-      ["Tickets", settings.ticket_category || "Tickets", "Ticket category name"],
-    ];
-
-    const modules = [
-      ["Welcome system", settings.welcome_enabled !== false && !!settings.welcome_channel],
-      ["Welcome embeds", settings.welcome_embed !== false],
-      ["Goodbye messages", !!settings.goodbye_channel],
-      ["Welcome DM", !!settings.welcome_dm],
-      ["AutoMod", !!automod.enabled],
-      ["Logging", !!(settings.logging || {}).enabled],
-      ["Leveling", !!settings.leveling_enabled],
-      ["Anti-Nuke", !!(settings.antinuke || {}).enabled],
-      ["Verification", !!settings.verification_role_id],
-      ["Invite tracking", !!settings.invite_log_channel],
-      ["Counting", !!(settings.counting || {}).channel],
-      ["Join to Create", !!(settings.jtc || {}).jtc_channel],
-      ["Auto-translate", Object.values(settings.autotranslate || {}).some((item) => item && item.enabled)],
-    ];
-
-    return (
-      '<div class="tile-grid">' +
-        tiles
-          .map(
-            ([label, value, sub]) =>
-              `<div class="tile"><div class="tile-label">${esc(label)}</div><div class="tile-value">${esc(value)}</div><div class="tile-sub">${esc(sub)}</div></div>`
-          )
-          .join("") +
-      "</div>" +
-      `<div class="panel-card"><h3>${icon("activity")} Module snapshot</h3>` +
-        '<p class="pc-sub">A read-only look at what is switched on for this server.</p>' +
-        '<div class="switch-list">' +
-          modules
-            .map(([label, on]) => `<div class="switch-row"><div><strong>${esc(label)}</strong></div>${pill(on)}</div>`)
-            .join("") +
-        "</div></div>"
-    );
-  }
-
-  function tabGeneral(settings) {
-    const channels = CHANNEL_FIELDS.map(([key, label, hint]) =>
-      selectField("g_" + key, label, settings[key], settings, hint)
-    ).join("");
-
-    return (
-      `<div class="panel-card"><h3>${icon("sliders")} Channels</h3>` +
-        '<p class="pc-sub">Where Zenith posts logs and messages. Channels are loaded from your server.</p>' +
-        `<div class="form-grid">${channels}` +
-          textField("g_ticket_category", "Ticket category name", settings.ticket_category || "Tickets", {
-            hint: "The Discord category that holds new ticket channels.",
-          }) +
-          textField("g_prefix", "Server prefix", settings.prefix || "!!", {
-            maxlength: 5,
-            hint: "Premium servers can add up to 5 prefixes. This form updates the main one.",
-          }) +
-        "</div></div>" +
-      `<div class="panel-card"><h3>${icon("gear")} Core switches</h3><div class="switch-list">` +
-        switchRow("g_welcome_enabled", "Welcome messages", "Greet new members when they join the server.", settings.welcome_enabled !== false) +
-        switchRow("g_welcome_embed", "Embed style welcome", "Send welcome messages as embeds instead of plain text.", settings.welcome_embed !== false) +
-        switchRow("g_goodbye_embed", "Embed style goodbye", "Send goodbye messages as embeds instead of plain text.", settings.goodbye_embed !== false) +
-      "</div></div>" +
-      saveActions("Save general settings")
-    );
-  }
-
-  function tabWelcome(settings) {
-    return (
-      `<div class="panel-card"><h3>${icon("sparkle")} Welcome message</h3>` +
-        '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{username}</code>, <code>{servername}</code>, <code>{id}</code>.</p>' +
-        '<div class="form-grid">' +
-          textField("g_welcome_embed_title", "Embed title", settings.welcome_embed_title, { span: true }) +
-          textField("g_welcome_embed_description", "Embed description", settings.welcome_embed_description, { span: true, textarea: true, rows: 3 }) +
-          textField("g_welcome_embed_footer", "Embed footer", settings.welcome_embed_footer) +
-          textField("g_welcome_outside_content", "Text outside the embed", settings.welcome_outside_content) +
-          textField("g_welcome_dm", "Direct message to new members", settings.welcome_dm, {
-            span: true,
-            textarea: true,
-            rows: 2,
-            hint: "Leave empty to turn welcome DMs off.",
-          }) +
-        "</div></div>" +
-      `<div class="panel-card"><h3>${icon("message")} Goodbye message</h3><div class="form-grid">` +
-        textField("g_goodbye_embed_description", "Embed description", settings.goodbye_embed_description, { span: true, textarea: true, rows: 2 }) +
-        textField("g_goodbye_embed_footer", "Embed footer", settings.goodbye_embed_footer) +
-        textField("g_goodbye_outside_content", "Text outside the embed", settings.goodbye_outside_content) +
-      "</div></div>" +
-      saveActions("Save welcome settings")
-    );
-  }
-
-  function tabAutomod(settings) {
-    const automod = settings.automod || {};
-    return (
-      `<div class="panel-card"><h3>${icon("shield")} AutoMod modules</h3>` +
-        '<p class="pc-sub">Filters run on every message unless a channel, role or member is whitelisted with <code>/am whitelist</code>.</p>' +
-        '<div class="switch-list">' +
-          switchRow("g_am_enabled", "Enable AutoMod", "Master switch for every AutoMod filter on this server.", !!automod.enabled) +
-          switchRow("g_am_anti_spam", "Anti-spam", "Delete repeated messages sent in quick succession.", automod.anti_spam !== false) +
-          switchRow("g_am_anti_invite", "Anti-invite", "Delete Discord invite links.", automod.anti_invite !== false) +
-          switchRow("g_am_anti_links", "Anti-links", "Delete links to external websites.", !!automod.anti_links) +
-          switchRow("g_am_caps_filter", "Caps filter", "Delete messages written mostly in capital letters.", automod.caps_filter !== false) +
-        "</div></div>" +
-      `<div class="panel-card"><h3>${icon("alert")} Limits, words and logs</h3><div class="form-grid">` +
-        textField("g_am_mention_limit", "Max mentions per message", automod.mention_limit == null ? 5 : automod.mention_limit, {
-          type: "number",
-          min: 1,
-          max: 50,
-          hint: "Messages that mention more members than this are removed.",
-        }) +
-        selectField("g_am_log_channel", "AutoMod log channel", automod.log_channel, settings, "Where AutoMod actions and escalations are logged.") +
-        textField("g_am_bad_words", "Blocked words", Array.isArray(automod.bad_words) ? automod.bad_words.join(", ") : "", {
-          span: true,
-          textarea: true,
-          rows: 3,
-          hint: "Separate words with commas. Leave empty to keep the default list unchanged.",
-        }) +
-      "</div></div>" +
-      saveActions("Save AutoMod settings")
-    );
-  }
-
-  function tabLeveling(settings) {
-    const roles = Object.keys(settings.level_roles || {}).length;
-    const channelBlacklist = (settings.xp_blacklist || []).length;
-    const roleBlacklist = (settings.xp_role_blacklist || []).length;
-    return (
-      `<div class="panel-card"><h3>${icon("chart")} Leveling</h3>` +
-        '<p class="pc-sub">Members earn XP from messages on a cooldown. Configure rewards and blacklists in Discord with <code>/lv role</code>, <code>/lv bl</code> and <code>/lv blrole</code>.</p>' +
-        '<div class="switch-list">' +
-          switchRow("g_leveling_enabled", "Enable leveling", "Track XP and announce level-ups for this server.", !!settings.leveling_enabled) +
-        "</div>" +
-        '<div class="form-grid" style="margin-top:16px">' +
-          selectField("g_level_channel", "Level-up channel", settings.level_channel, settings, "Leave empty to post level-up messages in the channel where the member chatted.") +
-        "</div></div>" +
-      '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Role rewards</div><div class="tile-value cyan">${roles}</div><div class="tile-sub">Levels with a reward role</div></div>` +
-        `<div class="tile"><div class="tile-label">Channel blacklist</div><div class="tile-value">${channelBlacklist}</div><div class="tile-sub">Channels without XP</div></div>` +
-        `<div class="tile"><div class="tile-label">Role blacklist</div><div class="tile-value">${roleBlacklist}</div><div class="tile-sub">Roles without XP</div></div>` +
-        `<div class="tile"><div class="tile-label">Level-up style</div><div class="tile-value">${esc((settings.level_up_config || {}).mode || "Embed")}</div><div class="tile-sub">Change with /lv display</div></div>` +
-      "</div>" +
-      saveActions("Save leveling settings")
-    );
-  }
-
   /* -------------------------------------------------------- form fragments */
-  function selectField(id, label, selected, settings, hint) {
-    const options = ['<option value="">Not set</option>']
-      .concat(
-        (settings.channels || []).map(
-          (channel) =>
-            `<option value="${esc(channel.id)}"${String(selected || "") === String(channel.id) ? " selected" : ""}>#${esc(channel.name)}</option>`
-        )
-      )
-      .join("");
+  function fieldWrap(id, label, control, hint) {
     return (
-      `<div class="field"><label for="${id}">${esc(label)}</label><select id="${id}">${options}</select>` +
+      `<div class="field"><label for="${id}">${esc(label)}</label>${control}` +
       (hint ? `<span class="field-hint">${esc(hint)}</span>` : "") +
       "</div>"
     );
@@ -504,16 +453,70 @@
   function textField(id, label, value, options = {}) {
     const span = options.span ? " span-2" : "";
     const control = options.textarea
-      ? `<textarea id="${id}" rows="${options.rows || 3}" placeholder="${esc(options.placeholder || "")}">${esc(value || "")}</textarea>`
+      ? `<textarea id="${id}" rows="${options.rows || 3}" placeholder="${esc(options.placeholder || "")}"${options.mono ? ' class="json-area"' : ""}>${esc(value == null ? "" : value)}</textarea>`
       : `<input id="${id}" type="${options.type || "text"}" value="${esc(value == null ? "" : value)}" placeholder="${esc(options.placeholder || "")}"` +
         (options.maxlength ? ` maxlength="${options.maxlength}"` : "") +
         (options.min != null ? ` min="${options.min}"` : "") +
         (options.max != null ? ` max="${options.max}"` : "") +
+        (options.step != null ? ` step="${options.step}"` : "") +
         ">";
     return (
       `<div class="field${span}"><label for="${id}">${esc(label)}</label>${control}` +
       (options.hint ? `<span class="field-hint">${esc(options.hint)}</span>` : "") +
       "</div>"
+    );
+  }
+
+  function plainSelect(id, selected, options, attrs) {
+    return (
+      `<select id="${id}"${attrs || ""}>` +
+      options
+        .map(
+          ([value, label]) =>
+            `<option value="${esc(value)}"${String(selected == null ? "" : selected) === String(value) ? " selected" : ""}>${esc(label)}</option>`
+        )
+        .join("") +
+      "</select>"
+    );
+  }
+
+  function selectField(id, label, selected, items, options = {}) {
+    const none = options.none === undefined ? "Not set" : options.none;
+    const list = (none === null ? [] : [["", none]]).concat(
+      (items || []).map((item) => [String(item.id), item.label || item.name || String(item.id)])
+    );
+    return fieldWrap(id, label, plainSelect(id, selected, list), options.hint);
+  }
+
+  function channelSelect(id, label, selected, settings, hint, noneLabel) {
+    return selectField(
+      id,
+      label,
+      selected,
+      (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name })),
+      { hint, none: noneLabel === undefined ? "Not set" : noneLabel }
+    );
+  }
+
+  function roleSelect(id, label, selected, settings, options = {}) {
+    return selectField(
+      id,
+      label,
+      selected,
+      (settings.roles || []).map((role) => ({ id: role.id, name: role.name })),
+      { hint: options.hint, none: options.none === undefined ? "No role" : options.none }
+    );
+  }
+
+  function roleOptions(settings, selected, noneLabel) {
+    return (
+      `<option value="">${esc(noneLabel || "Choose role")}</option>` +
+      (settings.roles || [])
+        .map(
+          (role) =>
+            `<option value="${esc(role.id)}"${String(selected || "") === String(role.id) ? " selected" : ""}>${esc(role.name)}</option>`
+        )
+        .join("")
     );
   }
 
@@ -524,140 +527,90 @@
     );
   }
 
+  function toggleRow(id, label, on) {
+    return (
+      `<label class="event-toggle"><input type="checkbox" id="${id}"${on ? " checked" : ""}>` +
+      `<span>${esc(label)}</span></label>`
+    );
+  }
+
   function pill(on, onLabel = "On", offLabel = "Off") {
     return on ? `<span class="pill">${esc(onLabel)}</span>` : `<span class="pill off">${esc(offLabel)}</span>`;
   }
 
   function saveActions(label) {
     return (
-      `<div class="form-actions"><button type="submit" class="btn btn-primary">${icon("check")} ${esc(label)}</button>` +
-      '</div>'
+      `<div class="form-actions"><button type="submit" class="btn btn-primary">${icon("check")} ${esc(label)}</button></div>`
     );
   }
 
-  /* ------------------------------------------------------------ form data */
-  const builders = {
-    general() {
-      const data = {
-        ticket_category: valueOf("g_ticket_category").trim() || "Tickets",
-        welcome_enabled: checked("g_welcome_enabled"),
-        welcome_embed: checked("g_welcome_embed"),
-        goodbye_embed: checked("g_goodbye_embed"),
-      };
-      CHANNEL_FIELDS.forEach(([key]) => {
-        data[key] = nullableValue(valueOf("g_" + key));
-      });
-      const prefix = valueOf("g_prefix").trim();
-      if (prefix) data.prefix = prefix;
-      return data;
-    },
-    welcome() {
-      const dm = valueOf("g_welcome_dm").trim();
-      return {
-        welcome_embed_title: valueOf("g_welcome_embed_title").trim() || null,
-        welcome_embed_description: valueOf("g_welcome_embed_description").trim() || null,
-        welcome_embed_footer: valueOf("g_welcome_embed_footer").trim() || null,
-        welcome_outside_content: valueOf("g_welcome_outside_content") || null,
-        welcome_dm: dm || null,
-        goodbye_embed_description: valueOf("g_goodbye_embed_description").trim() || null,
-        goodbye_embed_footer: valueOf("g_goodbye_embed_footer").trim() || null,
-        goodbye_outside_content: valueOf("g_goodbye_outside_content") || null,
-      };
-    },
-    automod() {
-      const mentionLimit = parseInt(valueOf("g_am_mention_limit"), 10);
-      const badWords = valueOf("g_am_bad_words")
-        .split(",")
-        .map((word) => word.trim())
-        .filter(Boolean);
-      const automod = {
-        enabled: checked("g_am_enabled"),
-        anti_spam: checked("g_am_anti_spam"),
-        anti_invite: checked("g_am_anti_invite"),
-        anti_links: checked("g_am_anti_links"),
-        caps_filter: checked("g_am_caps_filter"),
-        mention_limit: Number.isFinite(mentionLimit) ? Math.min(50, Math.max(1, mentionLimit)) : 5,
-        log_channel: nullableValue(valueOf("g_am_log_channel")),
-      };
-      if (badWords.length) automod.bad_words = badWords;
-      return { automod };
-    },
-    leveling() {
-      return {
-        leveling_enabled: checked("g_leveling_enabled"),
-        level_channel: nullableValue(valueOf("g_level_channel")),
-      };
-    },
-  };
-
-  /* ------------------------------------------------------------- tab logic */
-  function switchTab(tab) {
-    state.tab = tab;
-    el.tabs.forEach((button) => {
-      const active = button.dataset.tab === tab;
-      button.classList.toggle("active", active);
-      button.setAttribute("aria-selected", active ? "true" : "false");
-    });
-    el.panels.forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === tab));
-  }
-
-  function renderWorkspace() {
-    const settings = state.cache[state.current];
-    if (!settings) return;
-    renderGuildList();
-    renderGuildHeader(settings);
-    byId("tab-overview").innerHTML = tabOverview(settings);
-    byId("tab-general").innerHTML = tabGeneral(settings);
-    byId("tab-welcome").innerHTML = tabWelcome(settings);
-    byId("tab-automod").innerHTML = tabAutomod(settings);
-    byId("tab-leveling").innerHTML = tabLeveling(settings);
-    switchTab(state.tab);
-  }
-
-  /* ------------------------------------------------------------- listeners */
-  if (el.disconnectBtn) {
-    el.disconnectBtn.addEventListener("click", () => {
-      if (auth) auth.logout({ redirect: false });
-      resetWorkspace();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  }
-  if (el.reloadBtn) el.reloadBtn.addEventListener("click", reloadGuild);
-
-  el.tabs.forEach((button) => {
-    button.addEventListener("click", () => switchTab(button.dataset.tab));
-  });
-
-  el.panels.forEach((panel) => {
-    panel.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const name = panel.dataset.panel;
-      if (!name || !builders[name]) return;
-      const button = panel.querySelector('button[type="submit"]');
-      if (button) saveSettings(panel, builders[name](), button);
-    });
-  });
-
-  /* ------------------------------------------------------------------ boot */
-  if (!auth) {
-    showConnect();
-    setConnectError("Login is not available right now.");
-    return;
-  }
-
-  auth.ready.then(() => {
-    state.ready = true;
-    bootWithUser(auth.user);
-  });
-
-  auth.onChange((user) => {
-    if (!state.ready) return;
-    if (!user) {
-      resetWorkspace();
-      return;
+  function checkGrid(name, items, selected, options = {}) {
+    if (!items || !items.length) {
+      return `<p class="dash-empty">${esc(options.empty || "Nothing loaded from the bot yet.")}</p>`;
     }
-    if (!state.user || String(state.user.id) !== String(user.id)) bootWithUser(user);
-  });
+    const set = new Set(asArray(selected).map(String));
+    return (
+      `<div class="check-grid${options.tall ? " tall" : ""}">` +
+      items
+        .map(
+          (item) =>
+            `<label class="check-chip"><input type="checkbox" name="${name}" value="${esc(item.id)}"${set.has(String(item.id)) ? " checked" : ""}>` +
+            `<span>${esc(item.label || item.name || item.id)}</span></label>`
+        )
+        .join("") +
+      "</div>"
+    );
+  }
 
-  showConnect();
-})();
+  function channelChecks(name, settings, selected) {
+    return checkGrid(
+      name,
+      (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name })),
+      selected,
+      { tall: true, empty: "No text channels loaded from the bot." }
+    );
+  }
+
+  function roleChecks(name, settings, selected) {
+    return checkGrid(
+      name,
+      (settings.roles || []).map((role) => ({ id: role.id, name: role.name })),
+      selected,
+      { tall: true, empty: "No roles loaded from the bot." }
+    );
+  }
+
+  function extraJson(obj, known) {
+    const extra = Object.assign({}, asObject(obj));
+    known.forEach((key) => { delete extra[key]; });
+    return JSON.stringify(extra, null, 2);
+  }
+
+  function parseJsonField(id, label) {
+    const raw = valueOf(id).trim();
+    if (!raw) return {};
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(label + " is not valid JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error(label + " must be a JSON object.");
+    }
+    return parsed;
+  }
+
+  function parseIdList(raw) {
+    return String(raw || "")
+      .split(/[\s,]+/)
+      .map((part) => part.trim())
+      .filter((part) => /^\d+$/.test(part));
+  }
+
+  function parseIntOr(id, fallback, min, max) {
+    const value = parseInt(valueOf(id), 10);
+    if (!Number.isFinite(value)) return fallback;
+    return Math.max(min, Math.min(max, value));
+  }
+
