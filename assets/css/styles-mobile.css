@@ -1,0 +1,78 @@
+/* Zenith: mobile width guards.
+   Loaded last so it wins over the base, page and app styles. */
+
+html { max-width: 100%; overflow-x: hidden; }
+body { width: 100%; max-width: 100%; }
+
+.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field { min-width: 0; }
+.field input, .field select, .field textarea { max-width: 100%; }
+
+.dash-app { grid-template-columns: 270px minmax(0, 1fr); }
+.dash-side, .dash-panels, .dash-panel, .panel-card, .dash-head, .dash-head > div,
+.dash-tabs, .preview-col, .dc-preview, .dc-embed, .row-item, .cmd-chip,
+.app-card, .gwy-card { min-width: 0; }
+.dash-tabs { max-width: 100%; }
+.srv-btn > span { min-width: 0; }
+.dash-head h2, .dash-head p { overflow-wrap: anywhere; }
+.tile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.toast { max-width: min(340px, calc(100vw - 40px)); }
+.split-layout { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
+.check-grid { grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); }
+.event-grid { grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); }
+.app-list, .gwy-list { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+.app-head, .gwy-head { flex-wrap: wrap; }
+.dc-preview { max-width: 100%; }
+
+.feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.adv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stats-band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.plan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.prem-cmds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cmd-chip { flex-wrap: wrap; }
+.cmd-chip code { white-space: normal; overflow-wrap: anywhere; }
+.rev-layout { grid-template-columns: 340px minmax(0, 1fr); }
+
+@media (max-width: 1000px) {
+  .feature-grid, .adv-grid, .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rev-layout { grid-template-columns: minmax(0, 1fr); }
+  .dash-app { grid-template-columns: minmax(0, 1fr); }
+  .srv-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cmd-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .split-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  .bw-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 700px) {
+  .feature-grid, .adv-grid, .card-grid, .plan-grid, .prem-cmds { grid-template-columns: minmax(0, 1fr); }
+  .stats-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .cmp-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-tabs { -webkit-overflow-scrolling: touch; }
+  .panel-card { padding: 18px 16px; }
+  .dash-head { padding: 16px; }
+  .toast-wrap { left: 14px; right: 14px; }
+  .toast { max-width: none; }
+  .stats-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mod-row { grid-template-columns: minmax(0, 1fr); }
+  .app-list, .gwy-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 380px) {
+  .inline-fields { flex-wrap: wrap; }
+  .inline-fields input { flex: 1 1 90px; width: auto; }
+  .inline-fields select { flex: 1 1 100px; }
+  .emb-field-row { grid-template-columns: minmax(0, 1fr) auto; }
+}
