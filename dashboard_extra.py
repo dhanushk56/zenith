@@ -126,19 +126,19 @@ def install(ws_app) -> None:
             raise HTTPException(status_code=403, detail="You don't have permission to manage this server.")
         return bot, guild
 
-    async def _text_channel(bot, guild: discord.Guild, raw_channel_id):
+    def _text_channel(guild: discord.Guild, raw_channel_id):
         try:
             channel_id = int(raw_channel_id)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Choose a channel first.")
-        channel = guild.get_channel(channel_id) or bot.get_channel(channel_id)
+        channel = guild.get_channel(channel_id)
         if channel is None:
-            try:
-                channel = await bot.fetch_channel(channel_id)
-            except (discord.NotFound, discord.Forbidden):
-                raise HTTPException(status_code=404, detail="That channel no longer exists.")
-            except discord.HTTPException:
-                raise HTTPException(status_code=400, detail="Could not load that channel. Try again.")
+            channel = next(
+                (item for item in getattr(guild, "channels", []) if getattr(item, "id", None) == channel_id),
+                None,
+            )
+        if channel is None:
+            raise HTTPException(status_code=404, detail="That channel no longer exists. Reload the page and pick the channel again.")
         channel_guild = getattr(channel, "guild", None)
         if channel_guild is None or getattr(channel_guild, "id", None) != guild.id:
             raise HTTPException(status_code=400, detail="Choose a channel from this server.")
@@ -197,7 +197,7 @@ def install(ws_app) -> None:
         if len(prize) > 256:
             raise HTTPException(status_code=400, detail="Keep the prize name under 256 characters.")
 
-        channel = await _text_channel(bot, guild, payload.get("channel_id"))
+        channel = _text_channel(guild, payload.get("channel_id"))
         winners = _whole(payload.get("winners"), "Winners", 1, 20, default=1)
         duration_minutes = _whole(payload.get("duration_minutes"), "Duration", 1, 10_000_000, default=60)
 
@@ -374,8 +374,8 @@ def install(ws_app) -> None:
         x_api_secret: str = Header(default=""),
     ):
         _require_secret(x_api_secret)
-        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
-        channel = await _text_channel(bot, guild, payload.get("channel_id"))
+        _bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        channel = _text_channel(guild, payload.get("channel_id"))
 
         content = payload.get("content")
         if content is not None and not isinstance(content, str):
