@@ -2,7 +2,7 @@
    URLs are clean: /commands, /dashboard, ... with no .html in the address bar. */
 const { renderPage } = require("../lib/layout.js");
 const routes = require("../lib/routes.js");
-const proxy = require("./[...path].js");
+const proxy = require("./bot.js");
 
 module.exports = function handler(req, res) {
   let path = "";

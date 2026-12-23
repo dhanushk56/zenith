@@ -1,7 +1,8 @@
 /* Vercel function: forwards dashboard API and OAuth calls to the bot.
    Set ZENITH_API_BASE in Vercel (for example http://23.134.124.183:19135).
    The browser only talks to this site over HTTPS, so the bot can stay on plain HTTP.
-   Paths: /api/auth/* -> bot /auth/*, other /api/* -> bot /api/*. */
+   Paths: /api/auth/* -> bot /auth/*, other /api/* -> bot /api/*.
+   vercel.json sends every /api/* request to this function. */
 
 const PREFIXES = ["/api/", "/auth/"];
 
@@ -37,7 +38,13 @@ module.exports = async function handler(req, res) {
   let incoming;
   try { incoming = new URL(req.url || "/", "http://site.local"); } catch { return sendJson(res, 400, "Bad request."); }
 
+  // vercel.json rewrites /api/* here as /api/bot?path=<rest>. Rebuild the original path
+  // from that (and drop the helper parameter before calling the bot).
   let path = incoming.pathname;
+  if (incoming.searchParams.has("path")) {
+    path = "/api/" + String(incoming.searchParams.get("path")).replace(/^\/+/, "");
+    incoming.searchParams.delete("path");
+  }
   if (path.startsWith("/api/auth/")) path = path.slice(4);
   if (!PREFIXES.some((p) => path.startsWith(p))) return sendJson(res, 404, "Not found.");
 
