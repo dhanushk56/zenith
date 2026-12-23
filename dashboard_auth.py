@@ -8,6 +8,7 @@ function forwards that to this bot as /auth/discord. The flow:
                                                       https://site/auth#oauth_token=<session>
     /auth/me        (Authorization: Bearer <session>) -> {"user": {...}}
     /auth/guilds    (Authorization: Bearer <session>) -> {"guilds": [...]}
+    /auth/manageable (Authorization: Bearer <session>) -> {"guilds": [...], "guild_ids": [...]}
     /auth/logout    (POST)                           -> {"ok": true}
 
 Sessions are signed, expiring tokens. The Discord access token is kept inside
@@ -134,6 +135,33 @@ def _bearer(headers: list) -> str:
             if text.lower().startswith("bearer "):
                 return text[7:].strip()
     return ""
+
+
+def manageable_guilds(raw, bot=None) -> list[dict]:
+    """Return servers where the user owns the server or has Manage Server."""
+    guilds = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            gid = int(item.get("id"))
+        except (TypeError, ValueError):
+            continue
+        try:
+            perms = int(item.get("permissions") or 0)
+        except (TypeError, ValueError):
+            perms = 0
+        if not (item.get("owner") or (perms & 0x8) or (perms & 0x20)):
+            continue
+        if bot is not None and bot.get_guild(gid) is None:
+            continue
+        guilds.append({
+            "id": str(gid),
+            "name": str(item.get("name") or f"Server {gid}"),
+            "icon": item.get("icon"),
+        })
+    guilds.sort(key=lambda g: g["name"].lower())
+    return guilds
 
 
 # ---------------------------------------------------------------------- return_to
@@ -422,15 +450,7 @@ def install(ws_app) -> None:
             raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
         return {"user": session_user(sess)}
 
-    @ws_app.get("/auth/guilds")
-    async def auth_guilds(authorization: str = Header(default="")):
-        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
-        sess = read_session(token)
-        if not sess:
-            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
-        discord_token = sess.get("dat")
-        if not discord_token:
-            raise HTTPException(status_code=403, detail="Log in again to show servers you can invite Zenith to.")
+    async def _oauth_guilds(discord_token: str) -> list:
         key = _guilds_key(discord_token)
         raw = _cached_guilds(key)
         if raw is None:
@@ -448,9 +468,21 @@ def install(ws_app) -> None:
                             raise
                     else:
                         _store_guilds(key, raw)
+        return raw if isinstance(raw, list) else []
+
+    @ws_app.get("/auth/guilds")
+    async def auth_guilds(authorization: str = Header(default="")):
+        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        sess = read_session(token)
+        if not sess:
+            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
+        discord_token = sess.get("dat")
+        if not discord_token:
+            raise HTTPException(status_code=403, detail="Log in again to show servers you can invite Zenith to.")
+        raw = await _oauth_guilds(discord_token)
         bot = getattr(ws_app.state, "bot", None)
         guilds = []
-        for item in raw if isinstance(raw, list) else []:
+        for item in raw:
             if not isinstance(item, dict):
                 continue
             try:
@@ -472,6 +504,22 @@ def install(ws_app) -> None:
             })
         guilds.sort(key=lambda g: g["name"].lower())
         return {"guilds": guilds, "invite_guilds": guilds}
+
+    @ws_app.get("/auth/manageable")
+    async def auth_manageable(authorization: str = Header(default="")):
+        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+        sess = read_session(token)
+        if not sess:
+            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
+        discord_token = sess.get("dat")
+        if not discord_token:
+            raise HTTPException(status_code=403, detail="Log in again to show your manageable servers.")
+        bot = getattr(ws_app.state, "bot", None)
+        if bot is None:
+            raise HTTPException(status_code=503, detail="Bot is still starting up.")
+        raw = await _oauth_guilds(discord_token)
+        guilds = manageable_guilds(raw, bot)
+        return {"guilds": guilds, "guild_ids": [g["id"] for g in guilds]}
 
     @ws_app.post("/auth/logout")
     async def auth_logout():
