@@ -346,7 +346,7 @@
     try { data = parseJson(await res.text()); } catch (_) {}
     const ids = ((data && data.guild_ids) || []).map(String);
     if (!ids.length) {
-      throw new Error("You don't have any manageable servers.");
+      throw new Error("No servers with Zenith yet.");
     }
     state.guildIds = ids;
     state.cache = {};
