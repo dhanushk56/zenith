@@ -1,0 +1,97 @@
+/* Zenith dashboard: shared spacing, toggle placement and invite servers.
+   Loaded last by styles.css so these rules stay the same across every panel. */
+
+/* ------------------------------------------------------------ spacing */
+.panel-card > p.pc-sub { margin-top: 6px; color: var(--faint); font-size: .83rem; line-height: 1.55; }
+.panel-card > p.pc-sub[style] { margin-top: 16px !important; }
+.panel-card .form-grid,
+.panel-card > .check-grid,
+.panel-card .switch-list { margin-top: 16px !important; }
+.dash-panel > .form-actions { margin-top: 16px; }
+.row-label { margin-top: 18px; }
+.event-grid { margin-top: 16px; }
+.app-list, .gwy-list { margin-top: 16px; }
+
+/* ------------------------------------------------------------ switches and toggles */
+.switch-list { display: grid; gap: 4px; margin-top: 16px; }
+.switch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 2px;
+  border-bottom: 1px solid rgba(126, 176, 226, .1);
+}
+.switch-row:last-child { border-bottom: 0; }
+.switch-row > div:first-child { min-width: 0; }
+.switch-row strong { display: block; font-size: .9rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.switch-row small { display: block; color: var(--faint); font-size: .78rem; margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; }
+.switch-row .switch { align-self: center; justify-self: end; flex: none; }
+.switch-row .row-end { justify-self: end; align-items: center; flex-wrap: nowrap; }
+.row-end { display: flex; justify-content: flex-end; gap: 8px; flex: none; flex-wrap: nowrap; }
+
+.event-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 44px;
+  padding: 10px 12px;
+  line-height: 1.4;
+}
+.event-toggle input { margin-top: 2px; flex: none; }
+.event-toggle span { min-width: 0; overflow-wrap: anywhere; }
+
+.mod-row.an-row, .mod-head.an-head { grid-template-columns: minmax(0, 1fr) 90px; }
+.mod-row.an-row > input[type="number"] { width: 90px; justify-self: end; }
+.an-event { align-items: center; min-height: 38px; line-height: 1.4; }
+.an-event span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------ server selector */
+.srv-meta { min-width: 0; }
+.srv-empty { padding: 8px 4px; color: var(--faint); font-size: .78rem; line-height: 1.5; }
+.srv-invite { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.srv-invite-head { display: grid; gap: 2px; padding: 0 4px; }
+.srv-invite-head strong { font-size: .84rem; font-weight: 600; }
+.srv-invite-head span { color: var(--faint); font-size: .74rem; line-height: 1.45; }
+.srv-invite-list { display: grid; gap: 6px; }
+.srv-invite-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(120, 178, 235, .04);
+}
+.srv-invite-row .srv-avatar { width: 28px; height: 28px; border-radius: 8px; font-size: .68rem; }
+.srv-invite-name { min-width: 0; }
+.srv-invite-name strong { display: block; font-size: .78rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-invite-name small { display: block; font-size: .66rem; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-invite-go { padding: 5px 9px; font-size: .76rem; }
+.srv-invite-btn { justify-content: center; width: 100%; }
+.srv-empty-card { display: grid; gap: 12px; justify-items: start; }
+.srv-empty-card .pc-sub { margin-top: 0 !important; }
+
+/* ------------------------------------------------------------ small screens */
+@media (max-width: 700px) {
+  .mod-row.an-row { grid-template-columns: minmax(0, 1fr) 90px; align-items: center; }
+}
+
+@media (max-width: 520px) {
+  .panel-card .form-grid,
+  .panel-card .switch-list { margin-top: 16px !important; }
+  .switch-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px 12px;
+    padding: 11px 0;
+  }
+  .switch-row .switch { margin-top: 2px; justify-self: end; }
+  .switch-row .row-end { align-items: flex-start; justify-self: end; }
+  .event-grid { grid-template-columns: minmax(0, 1fr); }
+  .event-toggle { min-height: 42px; }
+  .mod-row.an-row { grid-template-columns: minmax(0, 1fr) 90px; align-items: center; }
+  .srv-invite-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .srv-invite-name small { white-space: normal; }
+}
