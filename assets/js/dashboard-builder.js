@@ -243,9 +243,6 @@
         .split(/[\n,]+/)
         .map((word) => word.trim().toLowerCase())
         .filter(Boolean);
-      if (badWordsOn && !words.length && Object.prototype.hasOwnProperty.call(existing, "bad_words")) {
-        throw new Error("Add at least one blocked word below. An empty list cannot turn on the Bad words filter.");
-      }
       const existingWhitelists = asObject(existing.module_whitelist);
       const moduleWhitelists = Object.assign({}, existingWhitelists);
       AUTOMOD_MODULES.forEach(([key]) => {
@@ -272,7 +269,8 @@
         escalations: Object.assign({}, asObject(extra.escalations), escalations),
       };
       if (!badWordsOn) modeled.bad_words = [];
-      else if (words.length || Object.prototype.hasOwnProperty.call(existing, "bad_words")) modeled.bad_words = words;
+      else if (words.length) modeled.bad_words = words;
+      else modeled._reset_bad_words = true;
       const full = Object.assign({}, extra, modeled);
       const changed = {};
       Object.keys(full).forEach((key) => {

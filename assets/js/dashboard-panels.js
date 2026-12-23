@@ -379,7 +379,7 @@
           switchRow("am_anti_invite", "Anti-invite", "Delete Discord invite links.", automod.anti_invite !== false) +
           switchRow("am_anti_links", "Anti-links", "Delete links to external websites.", !!automod.anti_links) +
           switchRow("am_caps_filter", "Caps filter", "Delete messages written mostly in capital letters.", automod.caps_filter !== false) +
-          switchRow("am_bad_words_on", "Bad words", "Block messages that contain words from the list below. Add words below to turn this filter on.", badWordsOn) +
+          switchRow("am_bad_words_on", "Bad words", "Block messages that contain words from the list below. Leave the list empty to use the default bad words.", badWordsOn) +
           switchRow("am_mention_limit_on", "Mention limit", "Block messages that mention more members or roles than the limit below.", mentionOn) +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("alert")} Limits and words</h3><div class="form-grid">` +
@@ -390,7 +390,7 @@
         channelSelect("am_log_channel", "AutoMod log channel", automod.log_channel, settings, "Where AutoMod actions and escalations are logged.") +
         textField("am_bad_words", "Blocked words", words.join(", "), {
           span: true, textarea: true, rows: 3,
-          hint: "Separate words with commas or new lines. The bot blocks any message that contains one of these words.",
+          hint: "Separate words with commas or new lines. Leave empty to use the default bad words.",
         }) +
       "</div></div>" +
       `<div class="panel-card"><h3>${icon("gavel")} Punishments and escalation</h3>` +
