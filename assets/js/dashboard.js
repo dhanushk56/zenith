@@ -203,9 +203,21 @@
     const number = Number(value);
     return Number.isFinite(number) ? number.toLocaleString("en-US") : "N/A";
   };
+  const resolveChannelId = (settings, id) => {
+    if (id == null || id === "") return null;
+    const channels = settings.channels || [];
+    const exact = channels.find((item) => String(item.id) === String(id));
+    if (exact) return String(exact.id);
+    if (!/^\d{15,}$/.test(String(id))) return null;
+    const rounded = Number(id);
+    if (!Number.isFinite(rounded)) return null;
+    const near = channels.filter((item) => Number(item.id) === rounded);
+    return near.length === 1 ? String(near[0].id) : null;
+  };
   const channelName = (settings, id) => {
     if (!id) return null;
-    const channel = (settings.channels || []).find((item) => String(item.id) === String(id));
+    const resolved = resolveChannelId(settings, id);
+    const channel = resolved ? (settings.channels || []).find((item) => String(item.id) === resolved) : null;
     return channel ? "#" + channel.name : "Deleted channel";
   };
   const roleName = (settings, id) => {
@@ -512,9 +524,11 @@
 
   function channelSelect(id, label, selected, settings, hint, noneLabel) {
     const channels = (settings.channels || []).map((channel) => ({ id: channel.id, name: "#" + channel.name }));
+    const resolved = resolveChannelId(settings, selected);
     if (
       selected != null &&
       String(selected) !== "" &&
+      resolved == null &&
       !channels.some((channel) => String(channel.id) === String(selected))
     ) {
       channels.push({ id: String(selected), name: "Deleted channel (" + selected + ")" });
@@ -522,7 +536,7 @@
     return selectField(
       id,
       label,
-      selected,
+      resolved == null ? selected : resolved,
       channels,
       { hint, none: noneLabel === undefined ? "Not set" : noneLabel }
     );
