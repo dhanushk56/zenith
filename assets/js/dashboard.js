@@ -381,6 +381,46 @@
     return parseJson(await res.text());
   }
 
+  function channelIdRepair(settings) {
+    const patch = {};
+    CHANNEL_FIELDS.forEach(([key]) => {
+      const value = settings[key];
+      const resolved = resolveChannelId(settings, value);
+      if (resolved && String(resolved) !== String(value)) patch[key] = resolved;
+    });
+    LOG_CHANNEL_FIELDS.forEach(([section, key]) => {
+      const value = asObject(settings[section])[key];
+      const resolved = resolveChannelId(settings, value);
+      if (resolved && String(resolved) !== String(value)) {
+        patch[section] = Object.assign({}, patch[section] || {}, { [key]: resolved });
+      }
+    });
+    const verification = settings.verification_log_channel;
+    const verificationResolved = resolveChannelId(settings, verification);
+    if (verificationResolved && String(verificationResolved) !== String(verification)) {
+      patch.verification_log_channel = verificationResolved;
+    }
+    return patch;
+  }
+
+  async function repairChannelIds(guildId) {
+    if (!state.user || state.current !== guildId) return;
+    const settings = state.cache[guildId];
+    if (!settings) return;
+    const patch = channelIdRepair(settings);
+    if (!Object.keys(patch).length) return;
+    try {
+      const res = await auth.apiFetch(`${base()}/api/guilds/${encodeURIComponent(guildId)}/settings`, {
+        method: "POST",
+        body: stringifyJson(Object.assign({ user_id: state.user.id }, patch)),
+      });
+      if (!res.ok) return;
+      if (state.current !== guildId || !state.cache[guildId]) return;
+      mergeSettings(state.cache[guildId], patch);
+      renderWorkspace();
+    } catch (_) {}
+  }
+
   async function selectGuild(id) {
     const guildId = String(id);
     state.current = guildId;
@@ -409,6 +449,7 @@
       }
     }
     renderWorkspace();
+    repairChannelIds(guildId);
   }
 
   async function reloadGuild() {
@@ -421,6 +462,7 @@
       state.cache[guildId] = settings;
       state.giveaways[guildId] = null;
       renderWorkspace();
+      repairChannelIds(guildId);
       toast("Server settings reloaded.", "ok");
     } catch (error) {
       if (error && error.status === 401) {
