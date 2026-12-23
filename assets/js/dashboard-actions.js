@@ -4,6 +4,11 @@
   /* ------------------------------------------------------- giveaway actions */
   const GIVEAWAY_BOT_HINT = "The bot has no giveaway API route yet. Add dashboard_extra.py to utils/ on the bot, call dashboard_extra.install(ws_app) in main.py, and restart the bot.";
   const EMBED_BOT_HINT = "The bot has no embed API route yet. Add dashboard_extra.py to utils/ on the bot, call dashboard_extra.install(ws_app) in main.py, and restart the bot.";
+  const isMissingRoute = (error) => !!(error && error.status === 404 && /^not found\.?$/i.test(String(error.message || "").trim()));
+  const botErrorMessage = (error, hint, fallback) => {
+    if (isMissingRoute(error)) return hint;
+    return (error && error.message) || fallback;
+  };
 
   function normalizeGiveaways(data) {
     const raw = Array.isArray(data) ? data : (data && (data.giveaways || data.items)) || data || {};
@@ -46,10 +51,7 @@
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
       if (state.current !== guildId) return;
-      let message = (error && error.message) || "Could not load giveaways.";
-      if (error && error.status === 404) {
-        message = GIVEAWAY_BOT_HINT;
-      }
+      const message = botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not load giveaways.");
       state.giveaways[guildId] = { loading: false, items: [], error: message };
     }
     updateGiveawayList();
@@ -99,11 +101,7 @@
       if (state.tab === "giveaways") loadGiveaways();
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
-      if (error && error.status === 404) {
-        toast(GIVEAWAY_BOT_HINT, "err");
-      } else {
-        toast((error && error.message) || "Could not start the giveaway.", "err");
-      }
+      toast(botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not start the giveaway."), "err");
     } finally {
       if (button.isConnected) {
         button.disabled = false;
@@ -125,11 +123,7 @@
       await loadGiveaways();
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
-      if (error && error.status === 404) {
-        toast(GIVEAWAY_BOT_HINT, "err");
-      } else {
-        toast((error && error.message) || "Could not update the giveaway.", "err");
-      }
+      toast(botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not update the giveaway."), "err");
     } finally {
       if (button.isConnected) {
         button.disabled = false;
@@ -197,11 +191,7 @@
       toast("Embed sent with Zenith.", "ok");
     } catch (error) {
       if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
-      if (error && error.status === 404) {
-        toast(EMBED_BOT_HINT, "err");
-      } else {
-        toast((error && error.message) || "Could not send the embed.", "err");
-      }
+      toast(botErrorMessage(error, EMBED_BOT_HINT, "Could not send the embed."), "err");
     } finally {
       if (button.isConnected) {
         button.disabled = false;
