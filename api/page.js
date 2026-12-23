@@ -35,8 +35,6 @@ module.exports = function handler(req, res) {
 
   res.statusCode = known ? 200 : 404;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", known
-    ? "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400"
-    : "public, max-age=0, s-maxage=60");
+  res.setHeader("Cache-Control", "no-store");
   res.end(method === "HEAD" ? undefined : renderPage(page));
 };

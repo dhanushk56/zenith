@@ -190,6 +190,10 @@
     }
     return JSON.stringify(value);
   };
+  const parseJson = (text) => {
+    if (!text) return null;
+    return JSON.parse(String(text).replace(/([:\[,]\s*)(-?\d{15,})(?=\s*[,\]}])/g, '$1"$2"'));
+  };
   const timeValue = (id) => {
     const raw = valueOf(id).trim();
     if (!raw) return null;
@@ -248,7 +252,7 @@
     const res = await auth.apiFetch(base() + path, init);
     if (!res.ok) throw await readError(res, `Request failed (${res.status}).`);
     if (res.status === 204) return null;
-    try { return await res.json(); } catch (_) { return null; }
+    try { return parseJson(await res.text()); } catch (_) { return null; }
   }
 
   /* ------------------------------------------------------------ view state */
@@ -318,7 +322,7 @@
     const res = await auth.apiFetch(`/api/users/${encodeURIComponent(user.id)}/guilds`);
     if (!res.ok) throw await readError(res, `Could not load your servers (${res.status}).`);
     let data = null;
-    try { data = await res.json(); } catch (_) {}
+    try { data = parseJson(await res.text()); } catch (_) {}
     const ids = ((data && data.guild_ids) || []).map(String);
     if (!ids.length) {
       throw new Error("No servers found where you have Administrator or Manage Server permission.");
@@ -362,7 +366,7 @@
       `${base()}/api/guilds/${encodeURIComponent(guildId)}/settings?user_id=${encodeURIComponent(userId)}`
     );
     if (!res.ok) throw await readError(res, `Could not load this server (${res.status}).`);
-    return res.json();
+    return parseJson(await res.text());
   }
 
   async function selectGuild(id) {
