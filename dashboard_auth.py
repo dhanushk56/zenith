@@ -137,6 +137,65 @@ def _bearer(headers: list) -> str:
     return ""
 
 
+async def _warm_member_cache(bot, guild_id: int, user_id: int, timeout: float = 5.0) -> bool:
+    """Fetch an uncached member on the bot loop and add them to the guild cache."""
+    loop = getattr(bot, "loop", None)
+    if loop is None or (hasattr(loop, "is_closed") and loop.is_closed()):
+        return False
+
+    async def work() -> bool:
+        try:
+            guild = bot.get_guild(guild_id)
+            if guild is None or guild.get_member(user_id) is not None:
+                return False
+            fetch = getattr(guild, "fetch_member", None)
+            if fetch is None:
+                return False
+            member = await fetch(user_id)
+            if member is None:
+                return False
+            add = getattr(guild, "_add_member", None)
+            if callable(add):
+                try:
+                    add(member)
+                    return True
+                except Exception:
+                    pass
+            members = getattr(guild, "_members", None)
+            if isinstance(members, dict):
+                try:
+                    members[int(member.id)] = member
+                    return True
+                except Exception:
+                    pass
+            return False
+        except Exception:
+            return False
+
+    try:
+        current = asyncio.get_running_loop()
+    except RuntimeError:
+        current = None
+    if current is loop:
+        return await work()
+    if not isinstance(loop, asyncio.AbstractEventLoop):
+        return False
+    try:
+        future = asyncio.run_coroutine_threadsafe(work(), loop)
+    except Exception:
+        return False
+    try:
+        return bool(await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout))
+    except asyncio.TimeoutError:
+        future.cancel()
+        return False
+    except asyncio.CancelledError:
+        future.cancel()
+        raise
+    except Exception:
+        return False
+
+
 def manageable_guilds(raw, bot=None) -> list[dict]:
     """Return servers where the user owns the server or has Manage Server."""
     guilds = []
@@ -187,8 +246,20 @@ def check_return_to(value: str) -> str | None:
 class DashboardAuthMiddleware:
     """Turns a valid Bearer session into a trusted, identity-pinned API call."""
 
-    def __init__(self, app):
+    def __init__(self, app, bot_getter=None):
         self.app = app
+        self.bot_getter = bot_getter
+
+    def _bot(self, scope):
+        if self.bot_getter is not None:
+            try:
+                bot = self.bot_getter()
+                if bot is not None:
+                    return bot
+            except Exception:
+                pass
+        app = scope.get("app")
+        return getattr(getattr(app, "state", None), "bot", None)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not scope["path"].startswith("/api/") or scope["method"] == "OPTIONS":
@@ -216,6 +287,20 @@ class DashboardAuthMiddleware:
         parts = path.strip("/").split("/")
         if len(parts) >= 3 and parts[1] == "users" and parts[2] != uid:
             return await self._json(send, 403, "You can only view your own servers.")
+
+        # The bot's guild routes check guild.get_member(). Fetch and cache the
+        # member first when Discord did not load them into the cache.
+        if len(parts) >= 3 and parts[1] == "guilds":
+            try:
+                guild_id = int(parts[2])
+                member_id = int(uid)
+            except (TypeError, ValueError):
+                guild_id = None
+                member_id = None
+            if guild_id is not None and member_id is not None:
+                bot = self._bot(scope)
+                if bot is not None:
+                    await _warm_member_cache(bot, guild_id, member_id)
 
         # Pin ?user_id= to the logged-in account.
         query = [(k, v) for k, v in parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True) if k != "user_id"]
@@ -298,7 +383,10 @@ def install(ws_app) -> None:
     from fastapi import Header, HTTPException, Query
     from fastapi.responses import JSONResponse, RedirectResponse
 
-    ws_app.add_middleware(DashboardAuthMiddleware)
+    ws_app.add_middleware(
+        DashboardAuthMiddleware,
+        bot_getter=lambda: getattr(ws_app.state, "bot", None),
+    )
 
     def _client_id() -> str:
         configured = getattr(Config, "DISCORD_CLIENT_ID", "")
