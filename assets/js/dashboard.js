@@ -203,17 +203,23 @@
     const number = Number(value);
     return Number.isFinite(number) ? number.toLocaleString("en-US") : "N/A";
   };
-  const resolveChannelId = (settings, id) => {
+  const resolveListedId = (items, id) => {
     if (id == null || id === "") return null;
-    const channels = settings.channels || [];
-    const exact = channels.find((item) => String(item.id) === String(id));
+    const list = asArray(items).filter((item) => item && item.id != null);
+    const exact = list.find((item) => String(item.id) === String(id));
     if (exact) return String(exact.id);
     if (!/^\d{15,}$/.test(String(id))) return null;
     const rounded = Number(id);
     if (!Number.isFinite(rounded)) return null;
-    const near = channels.filter((item) => Number(item.id) === rounded);
+    const near = list.filter((item) => Number(item.id) === rounded);
     return near.length === 1 ? String(near[0].id) : null;
   };
+  const resolveChannelId = (settings, id) => {
+    if (id == null || id === "") return null;
+    const channels = asArray(settings.channels).concat(asArray(settings.voice_channels), asArray(settings.categories));
+    return resolveListedId(channels, id);
+  };
+  const resolveRoleId = (settings, id) => resolveListedId(settings.roles, id);
   const channelName = (settings, id) => {
     if (!id) return null;
     const resolved = resolveChannelId(settings, id);
@@ -383,22 +389,93 @@
 
   function channelIdRepair(settings) {
     const patch = {};
-    CHANNEL_FIELDS.forEach(([key]) => {
+    const setNested = (section, key, value) => {
+      patch[section] = Object.assign({}, patch[section] || {}, { [key]: value });
+    };
+    const repairTop = (key, resolve) => {
       const value = settings[key];
-      const resolved = resolveChannelId(settings, value);
+      const resolved = resolve(value);
       if (resolved && String(resolved) !== String(value)) patch[key] = resolved;
-    });
-    LOG_CHANNEL_FIELDS.forEach(([section, key]) => {
+    };
+    const repairNested = (section, key, resolve) => {
       const value = asObject(settings[section])[key];
-      const resolved = resolveChannelId(settings, value);
-      if (resolved && String(resolved) !== String(value)) {
-        patch[section] = Object.assign({}, patch[section] || {}, { [key]: resolved });
-      }
-    });
-    const verification = settings.verification_log_channel;
-    const verificationResolved = resolveChannelId(settings, verification);
-    if (verificationResolved && String(verificationResolved) !== String(verification)) {
-      patch.verification_log_channel = verificationResolved;
+      const resolved = resolve(value);
+      if (resolved && String(resolved) !== String(value)) setNested(section, key, resolved);
+    };
+    const repairList = (list, resolve) => {
+      const source = asArray(list);
+      const fixed = source.map((value) => {
+        const resolved = resolve(value);
+        return resolved && String(resolved) !== String(value) ? resolved : value;
+      });
+      return { fixed, changed: fixed.some((value, index) => String(value) !== String(source[index])) };
+    };
+    const repairTopList = (key, resolve) => {
+      const result = repairList(settings[key], resolve);
+      if (result.changed) patch[key] = result.fixed;
+    };
+    const repairNestedList = (section, key, resolve) => {
+      const result = repairList(asObject(settings[section])[key], resolve);
+      if (result.changed) setNested(section, key, result.fixed);
+    };
+    const repairMap = (key, resolve) => {
+      const source = asObject(settings[key]);
+      const fixed = {};
+      let changed = false;
+      Object.keys(source).forEach((mapKey) => {
+        const value = source[mapKey];
+        const resolved = resolve(value);
+        if (resolved && String(resolved) !== String(value)) {
+          fixed[mapKey] = resolved;
+          changed = true;
+        } else {
+          fixed[mapKey] = value;
+        }
+      });
+      if (changed) patch[key] = fixed;
+    };
+    const channel = (value) => resolveChannelId(settings, value);
+    const role = (value) => resolveRoleId(settings, value);
+
+    CHANNEL_FIELDS.forEach(([key]) => repairTop(key, channel));
+    repairTop("music_vc_channel_id", channel);
+    repairTop("verification_log_channel", channel);
+    repairTop("verification_role_id", role);
+    LOG_CHANNEL_FIELDS.forEach(([section, key]) => repairNested(section, key, channel));
+    repairNested("counting", "channel", channel);
+    repairNested("jtc", "jtc_channel", channel);
+    repairNested("jtc", "control_panel_channel", channel);
+    repairNested("jtc", "staff_role_id", role);
+    repairNestedList("automod", "ignored_channels", channel);
+    repairNestedList("automod", "ignored_roles", role);
+    repairNestedList("antinuke", "forbidden_channels", channel);
+    repairNestedList("antinuke", "forbidden_categories", channel);
+    repairNestedList("antinuke", "global_whitelist_roles", role);
+    repairTopList("autoroles", role);
+    repairTopList("ticket_staff_roles", role);
+    repairTopList("xp_blacklist", channel);
+    repairTopList("xp_role_blacklist", role);
+    repairMap("level_roles", role);
+    repairMap("ticket_type_roles", role);
+
+    const whitelists = asObject(asObject(settings.automod).module_whitelist);
+    if (Object.keys(whitelists).length) {
+      const fixedWhitelists = {};
+      let changed = false;
+      Object.keys(whitelists).forEach((module) => {
+        const wl = asObject(whitelists[module]);
+        const next = Object.assign({}, wl);
+        ["roles", "channels", "categories"].forEach((key) => {
+          const resolve = key === "roles" ? role : channel;
+          const result = repairList(wl[key], resolve);
+          if (result.changed) {
+            next[key] = result.fixed;
+            changed = true;
+          }
+        });
+        fixedWhitelists[module] = next;
+      });
+      if (changed) setNested("automod", "module_whitelist", fixedWhitelists);
     }
     return patch;
   }
