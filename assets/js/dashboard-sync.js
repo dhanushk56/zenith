@@ -90,6 +90,9 @@
         autoTab.insertBefore(wlCard, autoTab.firstElementChild);
       }
     }
+    if (typeof setAutoModWhitelistModule === "function") {
+      setAutoModWhitelistModule(state.amWhitelistModule || AUTOMOD_MODULES[0][0]);
+    }
     switchTab(state.tab);
   };
 })();

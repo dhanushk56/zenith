@@ -58,9 +58,31 @@ body { width: 100%; max-width: 100%; }
   .cmp-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+@media (max-width: 640px) {
+  .dash-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding: 5px;
+    overflow: visible;
+    -webkit-overflow-scrolling: auto;
+  }
+  .dash-tab {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 52px;
+    padding: 7px 4px;
+    font-size: .72rem;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+  .dash-tab .ico { width: 16px; height: 16px; }
+}
+
 @media (max-width: 520px) {
   .tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-tabs { -webkit-overflow-scrolling: touch; }
   .panel-card { padding: 18px 16px; }
   .dash-head { padding: 16px; }
   .toast-wrap { left: 14px; right: 14px; }
