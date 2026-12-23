@@ -309,6 +309,8 @@ def install(ws_app) -> None:
                         return _fail(target, "token_failed")
                     token_data = await res.json()
                     access = token_data.get("access_token")
+                if not access:
+                    return _fail(target, "token_failed")
                 async with http.get(f"{DISCORD_API}/users/@me", headers={"Authorization": f"Bearer {access}"}) as res:
                     if res.status != 200:
                         return _fail(target, "profile_failed")

@@ -11,6 +11,7 @@
   let seq = 0;
   let lastKey = "";
   let timer = 0;
+  const RELOGIN_KEY = "zenith_invite_relogin";
 
   function fallbackInviteUrl() {
     return "https://discord.com/oauth2/authorize?client_id=1582945070095798365&permissions=1429033446655&scope=bot%20applications.commands";
@@ -124,10 +125,30 @@
     }
   }
 
+  async function reloadForInviteToken() {
+    try {
+      if (sessionStorage.getItem(RELOGIN_KEY)) return false;
+      sessionStorage.setItem(RELOGIN_KEY, "1");
+    } catch (_) {
+      return false;
+    }
+    try {
+      await auth.startLogin(location.pathname + location.search);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function fetchInviteGuilds(botIds) {
     try {
       const res = await auth.apiFetch("/api/auth/guilds");
+      if (res.status === 401 || res.status === 403) {
+        await reloadForInviteToken();
+        return [];
+      }
       if (!res.ok) return [];
+      try { sessionStorage.removeItem(RELOGIN_KEY); } catch (_) {}
       const data = await res.json().catch(() => null);
       const raw = (data && (data.invite_guilds || data.guilds || data.manageable_guilds)) || [];
       return normalize(raw, botIds);
