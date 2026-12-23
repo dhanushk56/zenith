@@ -162,6 +162,7 @@
     appEdit: null,
     appsError: "",
     amWhitelistModule: "anti_spam",
+    defaultBadWords: null,
   };
 
   const base = () => (auth && auth.apiBase) || "";
@@ -235,6 +236,23 @@
     String(name || "S").replace(/[^a-z0-9]/gi, "").slice(0, length).toUpperCase() || "S";
   const asArray = (value) => (Array.isArray(value) ? value : []);
   const asObject = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  const normalizeWordList = (value) =>
+    asArray(value)
+      .map((word) => String(word == null ? "" : word).trim().toLowerCase())
+      .filter((word, index, list) => word && list.indexOf(word) === index);
+  const defaultBadWords = () => normalizeWordList(state.defaultBadWords);
+  const customBadWords = (value) => {
+    const defaults = defaultBadWords();
+    const words = normalizeWordList(value);
+    if (!defaults.length) return words;
+    return words.filter((word) => defaults.indexOf(word) === -1);
+  };
+  const withDefaultBadWords = (value) => {
+    const defaults = defaultBadWords();
+    const words = normalizeWordList(value);
+    if (!defaults.length) return words;
+    return defaults.concat(words.filter((word) => defaults.indexOf(word) === -1));
+  };
   const selectedValues = (name) =>
     $$('input[name="' + name + '"]:checked').map((input) => input.value);
   const getSettings = () => state.cache[state.current] || {};
@@ -335,6 +353,15 @@
   }
 
   /* ------------------------------------------------------------- bot calls */
+  async function loadDefaultBadWords() {
+    try {
+      const res = await auth.apiFetch(`${base()}/api/auth/bad-words`);
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data && Array.isArray(data.words)) state.defaultBadWords = normalizeWordList(data.words);
+    } catch (_) {}
+  }
+
   async function loadGuilds() {
     const user = state.user;
     let res = await auth.apiFetch("/api/auth/manageable");
@@ -370,6 +397,7 @@
     };
     setConnectError("");
     try {
+      await loadDefaultBadWords();
       await loadGuilds();
     } catch (error) {
       showConnect();
