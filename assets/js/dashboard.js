@@ -64,7 +64,7 @@
   const AUTOMOD_KNOWN = [
     "enabled", "anti_spam", "anti_invite", "anti_links", "caps_filter", "mention_limit",
     "bad_words", "log_channel", "ignored_roles", "ignored_channels", "module_whitelist",
-    "punishments", "warn_thresholds", "escalations",
+    "punishments", "warn_thresholds", "escalations", "_reset_bad_words",
   ];
 
   const LOG_EVENTS = [
@@ -577,7 +577,21 @@
       if (!res.ok) throw await readError(res, `Save failed (${res.status}).`);
       const guildId = state.current;
       if (!state.cache[guildId]) return;
+      const cachedAutomod = state.cache[guildId].automod;
+      if (data && data.automod && data.automod._reset_bad_words) {
+        if (cachedAutomod) {
+          delete cachedAutomod.bad_words;
+          delete cachedAutomod._reset_bad_words;
+        }
+      }
       mergeSettings(state.cache[guildId], data);
+      if (data && data.automod && data.automod._reset_bad_words) {
+        const mergedAutomod = state.cache[guildId].automod;
+        if (mergedAutomod) {
+          delete mergedAutomod.bad_words;
+          delete mergedAutomod._reset_bad_words;
+        }
+      }
       renderWorkspace();
       toast("Settings saved to the bot.", "ok");
     } catch (error) {
@@ -776,4 +790,5 @@
     if (!Number.isFinite(value)) return fallback;
     return Math.max(min, Math.min(max, value));
   }
+
 
