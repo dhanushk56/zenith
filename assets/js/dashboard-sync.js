@@ -76,6 +76,6 @@
       var mode = byId("lv_mode");
       if (mode) mode.value = "both";
     }
-    refreshPreviewsFor(state.tab);
+    switchTab(state.tab);
   };
 })();
