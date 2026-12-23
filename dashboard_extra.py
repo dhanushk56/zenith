@@ -146,7 +146,22 @@ def install(ws_app) -> None:
             raise HTTPException(status_code=400, detail="Choose a text channel.")
         return channel
 
-    def _stop_timer(bot, message_id: int) -> None:
+    async def _on_bot_loop(bot, coro):
+        """Run a Discord action on the bot loop. FastAPI has its own loop."""
+        loop = getattr(bot, "loop", None)
+        if loop is None or (hasattr(loop, "is_closed") and loop.is_closed()):
+            coro.close()
+            raise HTTPException(status_code=503, detail="Bot is still starting up.")
+        try:
+            current = asyncio.get_running_loop()
+        except RuntimeError:
+            current = None
+        if current is loop or not isinstance(loop, asyncio.AbstractEventLoop):
+            return await coro
+        future = asyncio.run_coroutine_threadsafe(coro, loop)
+        return await asyncio.wrap_future(future)
+
+    async def _cancel_timers(bot, message_id: int) -> None:
         cog = bot.get_cog("Giveaway")
         task = None
         if cog is not None and hasattr(cog, "_running"):
@@ -156,6 +171,17 @@ def install(ws_app) -> None:
         task = running.pop(message_id, None)
         if task is not None:
             task.cancel()
+
+    async def _schedule_timer(bot, guild_id: int, channel_id: int, message_id: int, giveaway_id: str, seconds: float) -> None:
+        cog = bot.get_cog("Giveaway")
+        if cog is not None and hasattr(cog, "_timer") and hasattr(cog, "_running"):
+            task = asyncio.create_task(cog._timer(guild_id, channel_id, message_id, giveaway_id, seconds))
+            cog._running[message_id] = task
+        else:
+            task = asyncio.create_task(
+                _sleep_then_end(bot, guild_id, channel_id, message_id, giveaway_id, seconds)
+            )
+            running[message_id] = task
 
     async def _sleep_then_end(bot, guild_id: int, channel_id: int, message_id: int, giveaway_id: str, delay: float):
         await asyncio.sleep(max(0.0, delay))
@@ -171,7 +197,8 @@ def install(ws_app) -> None:
     ):
         _require_secret(x_api_secret)
         _bot, guild = _managed_guild(guild_id, user_id)
-        raw = load(GW_FILE).get(str(guild.id), {}) or {}
+        stored = load(GW_FILE).get(str(guild.id), {})
+        raw = stored if isinstance(stored, dict) else {}
         items = []
         for message_id, gw in raw.items():
             if not isinstance(gw, dict):
@@ -228,7 +255,8 @@ def install(ws_app) -> None:
         if bonus_roles:
             requirements["bonus_roles"] = {str(k): v for k, v in bonus_roles.items()}
 
-        existing = load(GW_FILE).get(str(guild.id), {})
+        stored = load(GW_FILE).get(str(guild.id), {})
+        existing = stored if isinstance(stored, dict) else {}
         active_count = sum(1 for g in existing.values() if isinstance(g, dict) and not g.get("ended", False))
         try:
             from utils import premium
@@ -267,28 +295,32 @@ def install(ws_app) -> None:
             "requirements": requirements,
         }
 
-        from cogs.giveaway import GiveawayView
-        view = GiveawayView(giveaway_id, bot, gw)
+        async def _post_giveaway():
+            from cogs.giveaway import GiveawayView
+            view = GiveawayView(giveaway_id, bot, gw)
+            return await channel.send(view=view)
+
         try:
-            msg = await channel.send(view=view)
+            msg = await _on_bot_loop(bot, _post_giveaway())
         except discord.Forbidden:
             raise HTTPException(status_code=403, detail="The bot cannot send messages in that channel.")
         except discord.HTTPException as exc:
             raise HTTPException(status_code=400, detail=f"Discord rejected the giveaway: {exc}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not post the giveaway on Discord: {exc}")
 
         data = load(GW_FILE)
-        data.setdefault(str(guild.id), {})[str(msg.id)] = gw
+        if not isinstance(data.get(str(guild.id)), dict):
+            data[str(guild.id)] = {}
+        data[str(guild.id)][str(msg.id)] = gw
         save(GW_FILE, data)
 
-        cog = bot.get_cog("Giveaway")
-        if cog is not None and hasattr(cog, "_timer") and hasattr(cog, "_running"):
-            task = bot.loop.create_task(cog._timer(guild.id, channel.id, msg.id, giveaway_id, seconds))
-            cog._running[msg.id] = task
-        else:
-            task = bot.loop.create_task(
-                _sleep_then_end(bot, guild.id, channel.id, msg.id, giveaway_id, seconds)
-            )
-            running[msg.id] = task
+        await _on_bot_loop(
+            bot,
+            _schedule_timer(bot, guild.id, channel.id, msg.id, giveaway_id, seconds),
+        )
 
         result = dict(gw)
         result["message_id"] = str(msg.id)
@@ -309,12 +341,28 @@ def install(ws_app) -> None:
         if gw.get("ended"):
             raise HTTPException(status_code=400, detail="This giveaway has already ended.")
 
-        _stop_timer(bot, int(message_id))
+        await _on_bot_loop(bot, _cancel_timers(bot, int(message_id)))
         from cogs.giveaway import _end_giveaway
-        await _end_giveaway(bot, guild.id, int(gw.get("channel_id")), int(message_id), str(giveaway_id))
+        try:
+            await _on_bot_loop(
+                bot,
+                _end_giveaway(bot, guild.id, int(gw.get("channel_id") or 0), int(message_id), str(giveaway_id)),
+            )
+        except discord.Forbidden:
+            raise HTTPException(
+                status_code=403,
+                detail="The bot cannot post in the giveaway channel. Check its Send Messages permission.",
+            )
+        except discord.HTTPException as exc:
+            raise HTTPException(status_code=400, detail=f"Discord rejected the giveaway end: {exc}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not end the giveaway on Discord: {exc}")
 
-        after = load(GW_FILE).get(str(guild.id), {}).get(str(message_id), {})
-        if not after.get("ended"):
+        after_stored = load(GW_FILE).get(str(guild.id), {})
+        after = (after_stored.get(str(message_id), {}) if isinstance(after_stored, dict) else {}) or {}
+        if not isinstance(after, dict) or not after.get("ended"):
             raise HTTPException(
                 status_code=400,
                 detail="The giveaway could not be ended. Its channel or message may be deleted.",
@@ -348,18 +396,25 @@ def install(ws_app) -> None:
         channel = guild.get_channel(int(gw.get("channel_id") or 0))
         if channel is None:
             raise HTTPException(status_code=400, detail="The giveaway channel no longer exists.")
-        card = build(
-            title="🎊 Rerolled",
-            description=f"New winner(s) for **{gw.get('prize', 'Giveaway')}**: {mentions}!",
-            color=Config.COLOR_OK,
-            bot=bot,
-        )
+        async def _post_reroll():
+            card = build(
+                title="🎊 Rerolled",
+                description=f"New winner(s) for **{gw.get('prize', 'Giveaway')}**: {mentions}!",
+                color=Config.COLOR_OK,
+                bot=bot,
+            )
+            return await channel.send(view=card)
+
         try:
-            await channel.send(view=card)
+            await _on_bot_loop(bot, _post_reroll())
         except discord.Forbidden:
             raise HTTPException(status_code=403, detail="The bot cannot send messages in the giveaway channel.")
         except discord.HTTPException as exc:
             raise HTTPException(status_code=400, detail=f"Discord rejected the reroll: {exc}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not post the reroll on Discord: {exc}")
 
         gw["winner_ids"] = new_winners
         data[str(guild.id)][str(message_id)] = gw
@@ -374,7 +429,7 @@ def install(ws_app) -> None:
         x_api_secret: str = Header(default=""),
     ):
         _require_secret(x_api_secret)
-        _bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
         channel = _text_channel(guild, payload.get("channel_id"))
 
         content = payload.get("content")
@@ -413,9 +468,13 @@ def install(ws_app) -> None:
             raise HTTPException(status_code=400, detail="Add a message, title or description before sending.")
 
         try:
-            msg = await channel.send(content=content, embed=embed)
+            msg = await _on_bot_loop(bot, channel.send(content=content, embed=embed))
         except discord.Forbidden:
             raise HTTPException(status_code=403, detail="The bot cannot send messages in that channel.")
         except discord.HTTPException as exc:
             raise HTTPException(status_code=400, detail=f"Discord rejected the embed: {exc}")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not send the embed on Discord: {exc}")
         return {"ok": True, "message_id": str(msg.id)}
