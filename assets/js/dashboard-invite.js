@@ -140,11 +140,35 @@
     }
   }
 
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function retryableStatus(status) {
+    return status === 429 || status === 502 || status === 503 || status === 504;
+  }
+
   async function fetchInviteGuilds(botIds) {
-    try {
-      const res = await auth.apiFetch("/api/auth/guilds");
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let res;
+      try {
+        res = await auth.apiFetch("/api/auth/guilds");
+      } catch (_) {
+        if (attempt < 2) {
+          await sleep(400 * (attempt + 1));
+          continue;
+        }
+        return [];
+      }
       if (res.status === 401 || res.status === 403) {
         await reloadForInviteToken();
+        return [];
+      }
+      if (retryableStatus(res.status)) {
+        if (attempt < 2) {
+          await sleep(res.status === 429 ? 900 : 400 * (attempt + 1));
+          continue;
+        }
         return [];
       }
       if (!res.ok) return [];
@@ -152,9 +176,8 @@
       const data = await res.json().catch(() => null);
       const raw = (data && (data.invite_guilds || data.guilds || data.manageable_guilds)) || [];
       return normalize(raw, botIds);
-    } catch (_) {
-      return [];
     }
+    return [];
   }
 
   async function refresh() {
