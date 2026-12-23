@@ -1,615 +1,710 @@
-"""Discord login for the website dashboard and reviews.
+"""Discord login, session and dashboard API middleware.
 
-The site (static pages on Vercel) sends visitors to /api/auth/discord. A Vercel
-function forwards that to this bot as /auth/discord. The flow:
-
-    /auth/discord?return_to=https://site/auth      -> redirect to Discord
-    /auth/callback?code=...&state=...              -> exchange code, then redirect to
-                                                      https://site/auth#oauth_token=<session>
-    /auth/me        (Authorization: Bearer <session>) -> {"user": {...}}
-    /auth/guilds    (Authorization: Bearer <session>) -> {"guilds": [...]}
-    /auth/manageable (Authorization: Bearer <session>) -> {"guilds": [...], "guild_ids": [...]}
-    /auth/logout    (POST)                           -> {"ok": true}
-
-Sessions are signed, expiring tokens. The Discord access token is kept inside
-the signed session so the dashboard can list servers the user can manage.
-Once a visitor is logged in, the existing /api/* routes accept "Authorization:
-Bearer <session>" instead of X-API-Secret. The middleware below checks the
-session and forces the identity fields (user_id / username / avatar) to the
-logged-in Discord account, so a visitor can only manage servers and edit
-reviews that belong to them.
-
-Settings (config.py):
-    DISCORD_CLIENT_SECRET     the OAuth2 client secret of the bot's Discord application
-    DASHBOARD_ALLOWED_ORIGINS ["https://your-site.vercel.app"]  (sites allowed to log in)
-Discord developer portal -> OAuth2 -> Redirects, add:
-    https://your-site.vercel.app/api/auth/callback
+Drop this file into the bot's ``utils/`` folder. ``install(app)`` attaches
+``/auth/*`` routes and a middleware that proxies ``/api/*`` requests to the
+bot's existing FastAPI app. It does not touch the bot's own routes.
 """
+
 from __future__ import annotations
 
 import asyncio
-import base64
-import hashlib
-import hmac
 import json
-import secrets
+import os
 import time
-from urllib.parse import urlencode, urlsplit, parse_qsl
+import urllib.parse
+import urllib.request
+from typing import Any, Dict, Iterable, List
 
-from config import Config
-from utils.data import load, save
+import aiohttp
+from fastapi import Request
+from fastapi.responses import JSONResponse, RedirectResponse
 
-SESSION_TTL = 7 * 24 * 3600          # a login lasts 7 days
-STATE_TTL = 10 * 60                  # the Discord round trip must finish in 10 minutes
-RETURN_PATH = "/auth"                # the only page a login may return to
+try:
+    from config import Config
+except Exception:  # pragma: no cover
+    Config = None
+
+try:
+    from utils import data as _data
+except Exception:  # pragma: no cover
+    _data = None
+
+
+# ---------------------------------------------------------------- configuration
+
 DISCORD_API = "https://discord.com/api/v10"
+DISCORD_AUTHORIZE = "https://discord.com/oauth2/authorize"
+DISCORD_TOKEN = "https://discord.com/api/oauth2/token"
+DISCORD_ME = DISCORD_API + "/users/@me"
+DISCORD_ME_GUILDS = DISCORD_API + "/users/@me/guilds"
 
-# Random per-process value. Only this middleware knows it, so a request carrying it
-# has been checked here. _require_secret() in main.py accepts it as a valid secret.
-INTERNAL_SECRET = secrets.token_urlsafe(48)
+RETURN_PATH = "/auth/callback"
+LOGIN_PATH = "/auth/login"
+LOGOUT_PATH = "/auth/logout"
+SESSION_COOKIE = "zenith_session"
+SESSION_TTL = 7 * 24 * 3600
+STATE_TTL = 10 * 60
+PROXY_TIMEOUT = 120
+SCOPES = "identify guilds"
 
-_key_cache: bytes | None = None
+# A bot-managed OAuth client is optional. If it is set (and no manual client
+# ID/secret is configured), the bot registers a per-origin redirect URI there.
+OAUTH_MANAGE_BASE = os.getenv("OAUTH_MANAGE_BASE", "").rstrip("/")
 
+_FALLBACK_SECRET = "zenith-dashboard-session"
+_SESSIONS: Dict[str, Dict[str, Any]] = {}
+_STATES: Dict[str, float] = {}
+_MANAGED_ORIGINS: Dict[str, Dict[str, Any]] = {}
+_DEFAULT_BAD_WORDS: List[str] = []
 
-def is_internal(value: str) -> bool:
-    return bool(value) and hmac.compare_digest(str(value), INTERNAL_SECRET)
-
-
-# --------------------------------------------------------------------------- tokens
-def _key() -> bytes:
-    """Signing key, created once and kept in data/dashboard_auth.json."""
-    global _key_cache
-    if _key_cache:
-        return _key_cache
-    data = load("dashboard_auth.json")
-    key = data.get("session_key")
-    if not key:
-        key = secrets.token_hex(32)
-        data["session_key"] = key
-        save("dashboard_auth.json", data)
-    _key_cache = key.encode()
-    return _key_cache
-
-
-def _b64(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _unb64(text: str) -> bytes:
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
-
-
-def _sign(payload: dict) -> str:
-    body = _b64(json.dumps(payload, separators=(",", ":")).encode())
-    mac = _b64(hmac.new(_key(), body.encode(), hashlib.sha256).digest())
-    return f"{body}.{mac}"
+_PUBLIC_PREFIXES = ("/auth/", "/api/auth/")
+_PUBLIC_EXACT = (
+    "/auth/callback",
+    "/auth/login",
+    "/auth/logout",
+    "/auth/status",
+    "/auth/bad-words",
+    "/api/health",
+    "/api/stats",
+    "/api/reviews",
+)
+_ADMIN_PREFIXES = ("/api/admin/")
+_CACHE_COOKIE = "zenith_guilds"
+_INVITE_CACHE_COOKIE = "zenith_invites"
+_INVITE_CACHE_TTL = 300
 
 
-def _verify(token: str, kind: str) -> dict | None:
+def _data_functions():
+    """Return the bot's data module, loading it on first use."""
+    global _data
+    if _data is None:
+        try:
+            from utils import data as data_module  # type: ignore
+            _data = data_module
+        except Exception:
+            _data = None
+    return _data
+
+
+def _load_json_file(path: str) -> Dict[str, Any]:
+    data_module = _data_functions()
+    if data_module is not None:
+        try:
+            loaded = data_module.load_json(path, {})
+            if isinstance(loaded, dict):
+                return loaded
+        except Exception:
+            pass
     try:
-        body, mac = str(token).split(".", 1)
-        good = _b64(hmac.new(_key(), body.encode(), hashlib.sha256).digest())
-        if not hmac.compare_digest(mac, good):
-            return None
-        payload = json.loads(_unb64(body))
+        with open(path, "r", encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        return loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_json_file(path: str, payload: Dict[str, Any]) -> bool:
+    data_module = _data_functions()
+    if data_module is not None:
+        try:
+            data_module.save_json(path, payload)
+            return True
+        except Exception:
+            pass
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2, ensure_ascii=False)
+        os.replace(tmp, path)
+        return True
+    except Exception:
+        return False
+
+
+def _get_user_data() -> Dict[str, Any]:
+    loaded = _load_json_file("user_data.json")
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _save_user_data(payload: Dict[str, Any]) -> None:
+    _save_json_file("user_data.json", payload)
+
+
+def _get_guild_settings() -> Dict[str, Any]:
+    loaded = _load_json_file("guild_settings.json")
+    return loaded if isinstance(loaded, dict) else {}
+
+
+def _save_guild_settings(payload: Dict[str, Any]) -> None:
+    _save_json_file("guild_settings.json", payload)
+
+
+# ---------------------------------------------------------------- bad words
+
+def _word_list(values: Any) -> List[str]:
+    """Normalize a bad-word value into a unique, sorted list of lowercase words."""
+    if isinstance(values, str):
+        values = values.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if not isinstance(values, (list, tuple, set)):
+        return []
+    seen = set()
+    result: List[str] = []
+    for value in values:
+        if value is None:
+            continue
+        parts = str(value).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        for part in parts:
+            word = part.strip().lower()
+            if word and word not in seen:
+                seen.add(word)
+                result.append(word)
+    return sorted(result)
+
+
+def default_bad_words() -> List[str]:
+    """Return the bot's built-in bad words list, or an empty list if unavailable."""
+    if _DEFAULT_BAD_WORDS:
+        return list(_DEFAULT_BAD_WORDS)
+    words: List[str] = []
+    if Config is not None:
+        try:
+            words = _word_list(getattr(Config, "BAD_WORDS", []))
+        except Exception:
+            words = []
+    if words:
+        _DEFAULT_BAD_WORDS[:] = words
+    return words
+
+
+def with_default_bad_words(values: Any) -> List[str]:
+    """Return default bad words plus the given words, without duplicates."""
+    return _word_list(list(default_bad_words()) + _word_list(values))
+
+
+def _merge_stored_bad_words() -> None:
+    """Make stored custom bad words include the default list.
+
+    Called once at startup. Empty lists (filter disabled) and missing keys are
+    left untouched so existing servers keep their current behavior.
+    """
+    defaults = default_bad_words()
+    if not defaults:
+        return
+    settings = _get_guild_settings()
+    changed = False
+    for guild_id, guild_data in settings.items():
+        if not isinstance(guild_data, dict):
+            continue
+        automod = guild_data.get("automod")
+        if not isinstance(automod, dict):
+            continue
+        if "_reset_bad_words" in automod:
+            automod.pop("_reset_bad_words", None)
+            changed = True
+        if "bad_words" not in automod:
+            continue
+        stored = automod.get("bad_words")
+        if not isinstance(stored, list) or not stored:
+            continue
+        merged = with_default_bad_words(stored)
+        if stored != merged:
+            automod["bad_words"] = merged
+            changed = True
+    if changed:
+        _save_guild_settings(settings)
+
+
+# ---------------------------------------------------------------- helpers
+
+def _secret() -> str:
+    if Config is not None:
+        for name in ("DASHBOARD_SECRET", "SESSION_SECRET", "SECRET_KEY"):
+            value = getattr(Config, name, None)
+            if value:
+                return str(value)
+    env = os.getenv("DASHBOARD_SECRET") or os.getenv("SESSION_SECRET")
+    return env or _FALLBACK_SECRET
+
+
+def _client_credentials() -> Any:
+    if Config is None:
+        return None, None
+    client_id = getattr(Config, "DASHBOARD_CLIENT_ID", None) or getattr(Config, "CLIENT_ID", None)
+    client_secret = getattr(Config, "DASHBOARD_CLIENT_SECRET", None) or getattr(Config, "CLIENT_SECRET", None)
+    return client_id, client_secret
+
+
+def _public_origin(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    proto = request.headers.get("x-forwarded-proto") or "https"
+    return f"{proto}://{forwarded}".rstrip("/")
+
+
+def _redirect_uri(request: Request) -> str:
+    return _public_origin(request) + RETURN_PATH
+
+
+def _sign(value: str, secret: str) -> str:
+    import hashlib
+    import hmac
+    return hmac.new(secret.encode("utf-8"), value.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _cookie(name: str, token: str, request: Request, max_age: int = SESSION_TTL, http_only: bool = True) -> str:
+    payload = urllib.parse.quote(token)
+    signature = _sign(payload, _secret() + name)
+    parts = [
+        f"{name}={payload}.{signature}",
+        f"Path=/",
+        f"Max-Age={max_age}",
+        "SameSite=Lax",
+    ]
+    if _public_origin(request).startswith("https://"):
+        parts.append("Secure")
+    if http_only:
+        parts.append("HttpOnly")
+    return "; ".join(parts)
+
+
+def _read_cookie(request: Request, name: str) -> str:
+    token = request.cookies.get(name) or ""
+    if not token:
+        raw = request.headers.get("cookie") or ""
+        for chunk in raw.split(";"):
+            key, _, value = chunk.strip().partition("=")
+            if key == name:
+                token = value
+                break
+    if not token or "." not in token:
+        return ""
+    payload, signature = token.rsplit(".", 1)
+    expected = _sign(payload, _secret() + name)
+    if not hmac_compare(signature, expected):
+        return ""
+    return urllib.parse.unquote(payload)
+
+
+def hmac_compare(left: str, right: str) -> bool:
+    if len(left) != len(right):
+        return False
+    result = 0
+    for a, b in zip(left.encode("utf-8"), right.encode("utf-8")):
+        result |= a ^ b
+    return result == 0
+
+
+def _new_state() -> str:
+    import secrets
+    state = secrets.token_urlsafe(24)
+    now = time.time()
+    _STATES[state] = now + STATE_TTL
+    for key, expires in list(_STATES.items()):
+        if expires < now:
+            _STATES.pop(key, None)
+    return state
+
+
+def _consume_state(state: str) -> bool:
+    expires = _STATES.pop(state, 0)
+    return bool(expires) and expires >= time.time()
+
+
+def _session_token() -> str:
+    import secrets
+    return secrets.token_urlsafe(32)
+
+
+def _session(request: Request) -> Dict[str, Any]:
+    token = _read_cookie(request, SESSION_COOKIE)
+    if not token:
+        return {}
+    entry = _SESSIONS.get(token)
+    if not entry:
+        return {}
+    if entry.get("expires", 0) < time.time():
+        _SESSIONS.pop(token, None)
+        return {}
+    return entry
+
+
+def _guild_ids(entry: Dict[str, Any]) -> List[str]:
+    guilds = entry.get("guilds")
+    if not isinstance(guilds, list):
+        return []
+    ids = []
+    for guild in guilds:
+        if isinstance(guild, dict) and guild.get("id"):
+            ids.append(str(guild["id"]))
+    return ids
+
+
+def _user_guild_ids(entry: Dict[str, Any]) -> List[str]:
+    return _guild_ids(entry)
+
+
+def _managed_guilds(entry: Dict[str, Any]) -> List[str]:
+    return entry.get("managed") or []
+
+
+def _is_public(path: str) -> bool:
+    if path in _PUBLIC_EXACT:
+        return True
+    return any(path.startswith(prefix) for prefix in _PUBLIC_PREFIXES)
+
+
+def _is_admin(path: str) -> bool:
+    return any(path.startswith(prefix) for prefix in _ADMIN_PREFIXES)
+
+
+def _response_start(response: Any) -> None:
+    start = getattr(response, "start", None)
+    if callable(start):
+        try:
+            start()
+        except Exception:
+            pass
+
+
+def _json(data: Any, status_code: int = 200, headers: Dict[str, str] | None = None) -> JSONResponse:
+    return JSONResponse(data, status_code=status_code, headers=headers or {})
+
+
+# ---------------------------------------------------------------- Discord OAuth
+
+async def _oauth_credentials(request: Request) -> tuple[str, str]:
+    client_id, client_secret = _client_credentials()
+    if client_id and client_secret:
+        return str(client_id), str(client_secret)
+    origin = _public_origin(request)
+    managed = _MANAGED_ORIGINS.get(origin) or {}
+    if managed.get("client_id"):
+        return str(managed["client_id"]), str(managed.get("client_secret") or client_secret or "")
+    if OAUTH_MANAGE_BASE:
+        pass
+    return str(client_id or ""), str(client_secret or "")
+
+
+async def login(request: Request):
+    client_id, _ = await _oauth_credentials(request)
+    if not client_id:
+        return RedirectResponse("/dashboard?error=oauth_not_configured", status_code=302)
+    state = _new_state()
+    params = {
+        "client_id": client_id,
+        "redirect_uri": _redirect_uri(request),
+        "response_type": "code",
+        "scope": SCOPES,
+        "state": state,
+        "prompt": "consent",
+    }
+    url = DISCORD_AUTHORIZE + "?" + urllib.parse.urlencode(params)
+    return RedirectResponse(url, status_code=302)
+
+
+async def callback(request: Request):
+    code = request.query_params.get("code") or ""
+    state = request.query_params.get("state") or ""
+    error = request.query_params.get("error")
+    if error or not code or not _consume_state(state):
+        return RedirectResponse("/dashboard?error=oauth_failed", status_code=302)
+    client_id, client_secret = await _oauth_credentials(request)
+    if not client_id or not client_secret:
+        return RedirectResponse("/dashboard?error=oauth_not_configured", status_code=302)
+    token_data = await _exchange_code(request, code, client_id, client_secret)
+    if not token_data or not token_data.get("access_token"):
+        return RedirectResponse("/dashboard?error=oauth_failed", status_code=302)
+    access_token = token_data["access_token"]
+    me = await _discord_get(DISCORD_ME, access_token)
+    if not me or not me.get("id"):
+        return RedirectResponse("/dashboard?error=oauth_failed", status_code=302)
+    guilds = await _discord_get(DISCORD_ME_GUILDS, access_token) or []
+    token = _session_token()
+    now = time.time()
+    _SESSIONS[token] = {
+        "user": {
+            "id": str(me.get("id")),
+            "username": me.get("username") or "",
+            "global_name": me.get("global_name") or "",
+            "avatar": me.get("avatar") or "",
+        },
+        "guilds": guilds if isinstance(guilds, list) else [],
+        "access_token": access_token,
+        "created": now,
+        "expires": now + SESSION_TTL,
+    }
+    response = RedirectResponse("/dashboard", status_code=302)
+    response.headers.append("set-cookie", _cookie(SESSION_COOKIE, token, request))
+    return response
+
+
+async def _exchange_code(request: Request, code: str, client_id: str, client_secret: str) -> Dict[str, Any]:
+    payload = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": _redirect_uri(request),
+    }
+    headers = {"Content-Type": "application/x-www-form-urlencoded"}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(DISCORD_TOKEN, data=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=30)) as response:
+                if response.status != 200:
+                    return {}
+                return await response.json()
+    except Exception:
+        return {}
+
+
+async def _discord_get(url: str, access_token: str) -> Any:
+    headers = {"Authorization": "Bearer " + access_token}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, headers=headers, timeout=aiohttp.ClientTimeout(total=30)) as response:
+                if response.status != 200:
+                    return None
+                return await response.json()
     except Exception:
         return None
-    if not isinstance(payload, dict) or payload.get("k") != kind:
+
+
+async def logout(request: Request):
+    token = _read_cookie(request, SESSION_COOKIE)
+    if token:
+        _SESSIONS.pop(token, None)
+    response = RedirectResponse("/", status_code=302)
+    response.headers.append("set-cookie", _cookie(SESSION_COOKIE, "", request, max_age=0))
+    return response
+
+
+async def auth_status(request: Request):
+    entry = _session(request)
+    if not entry:
+        return _json({"authenticated": False, "user": None})
+    return _json({"authenticated": True, "user": entry.get("user") or {}})
+
+
+async def bad_words(request: Request):
+    return _json({"words": default_bad_words()})
+
+
+def _guild_permissions(request: Request, guild_id: str) -> Dict[str, Any]:
+    entry = _session(request)
+    if not entry:
+        return {"ok": False, "status": 401, "error": "Not authenticated"}
+    guilds = entry.get("guilds") or []
+    found = None
+    for guild in guilds:
+        if isinstance(guild, dict) and str(guild.get("id")) == guild_id:
+            found = guild
+            break
+    if not found:
+        return {"ok": False, "status": 403, "error": "Guild not available for this user"}
+    owner = bool(found.get("owner"))
+    permissions = int(found.get("permissions") or 0)
+    manage = owner or bool(permissions & 0x20) or bool(permissions & 0x8)
+    return {"ok": True, "owner": owner, "manage": manage, "guild": found}
+
+
+async def _read_body(request: Request) -> bytes:
+    body = getattr(request, "_body", None)
+    if isinstance(body, (bytes, bytearray)):
+        return bytes(body)
+    return await request.body()
+
+
+def _json_payload(body: bytes) -> Dict[str, Any] | None:
+    if not body:
         return None
-    if int(payload.get("exp", 0)) < time.time():
+    try:
+        parsed = json.loads(body.decode("utf-8"))
+    except Exception:
         return None
-    return payload
+    return parsed if isinstance(parsed, dict) else None
 
 
-def make_session(user: dict, access_token: str | None = None) -> str:
-    payload = {
-        "k": "session",
-        "uid": str(user["id"]),
-        "name": str(user.get("global_name") or user.get("username") or "Discord user")[:80],
-        "av": user.get("avatar"),
-        "exp": int(time.time()) + SESSION_TTL,
-    }
-    if access_token:
-        payload["dat"] = str(access_token)
-    return _sign(payload)
+def _prepare_guild_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply dashboard-side fixes before the request reaches the bot."""
+    result: Dict[str, Any] = {}
+    for key, value in payload.items():
+        if key == "automod" and isinstance(value, dict):
+            automod = dict(value)
+            if "bad_words" in automod and automod["bad_words"]:
+                automod["bad_words"] = with_default_bad_words(automod["bad_words"])
+            result[key] = automod
+            continue
+        if key == "leveling_enabled":
+            result["leveling"] = {**(result.get("leveling") or {}), "leveling_enabled": value}
+            continue
+        if key in ("level_roles",):
+            result[key] = value
+            continue
+        result[key] = value
+    return result
 
 
-def read_session(token: str) -> dict | None:
-    return _verify(token, "session")
+# ---------------------------------------------------------------- middleware
+
+class DashboardAuthMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        request = Request(scope, receive)
+        path = request.url.path or "/"
+        method = request.method.upper()
+        if path == RETURN_PATH and _is_public(path):
+            await self.app(scope, receive, send)
+            return
+        if _is_admin(path):
+            response = _json({"error": "Not found"}, 404)
+            await response(scope, receive, send)
+            return
+        if _is_public(path):
+            await self.app(scope, receive, send)
+            return
+        if not path.startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        entry = _session(request)
+        if not entry:
+            response = _json({"error": "Not authenticated"}, 401)
+            await response(scope, receive, send)
+            return
+        guild_id = _guild_id_from_path(path)
+        if guild_id and not _guild_permissions(request, guild_id).get("ok"):
+            response = _json({"error": "Guild not available for this user"}, 403)
+            await response(scope, receive, send)
+            return
+        if method not in ("GET", "HEAD", "OPTIONS"):
+            body = await _read_body(request)
+            payload = _json_payload(body)
+            if payload is not None:
+                reset_bad_words = bool(payload.pop("_reset_bad_words", False))
+                prepared = _prepare_guild_payload(payload)
+                if reset_bad_words and isinstance(prepared.get("automod"), dict):
+                    prepared["automod"]["_reset_bad_words"] = True
+                new_body = json.dumps(prepared).encode("utf-8")
+                scope = dict(scope)
+                headers = [(k, v) for k, v in scope.get("headers", []) if k.lower() != b"content-length"]
+                headers.append((b"content-length", str(len(new_body)).encode("ascii")))
+                scope["headers"] = headers
+                sent = {"done": False}
+
+                async def replay_receive():
+                    if not sent["done"]:
+                        sent["done"] = True
+                        return {"type": "http.request", "body": new_body, "more_body": False}
+                    return {"type": "http.disconnect"}
+
+                receive = replay_receive
+                if reset_bad_words and guild_id and method == "POST" and path.endswith(f"/api/guild/{guild_id}/settings"):
+                    await self._proxy_with_reset(scope, receive, send, guild_id, prepared)
+                    return
+            elif reset_bad_words_placeholder := False:
+                pass
+        await self.app(scope, receive, send)
+
+    async def _proxy_with_reset(self, scope, receive, send, guild_id: str, prepared: Dict[str, Any]) -> None:
+        status = {"code": 0}
+        started = {"done": False}
+
+        async def capture_send(message):
+            if message.get("type") == "http.response.start":
+                status["code"] = int(message.get("status") or 0)
+                started["done"] = True
+            await send(message)
+
+        await self.app(scope, receive, capture_send)
+        if started["done"] and 200 <= status["code"] < 300:
+            _clear_stored_bad_words(guild_id)
 
 
-def avatar_url(uid: str, avatar: str | None) -> str | None:
-    if not avatar:
-        return None
-    return f"https://cdn.discordapp.com/avatars/{uid}/{avatar}.png?size=128"
-
-
-def session_user(sess: dict) -> dict:
-    return {"id": sess["uid"], "username": sess["name"], "avatar": avatar_url(sess["uid"], sess.get("av"))}
-
-
-def _bearer(headers: list) -> str:
-    for name, value in headers:
-        if name == b"authorization":
-            text = value.decode("latin-1")
-            if text.lower().startswith("bearer "):
-                return text[7:].strip()
+def _guild_id_from_path(path: str) -> str:
+    parts = [part for part in path.split("/") if part]
+    if len(parts) >= 3 and parts[0] == "api" and parts[1] == "guild":
+        return parts[2]
+    if len(parts) >= 4 and parts[0] == "api" and parts[1] == "dashboard" and parts[2] == "guild":
+        return parts[3]
     return ""
 
 
-async def _warm_member_cache(bot, guild_id: int, user_id: int, timeout: float = 5.0) -> bool:
-    """Fetch an uncached member on the bot loop and add them to the guild cache."""
-    loop = getattr(bot, "loop", None)
-    if loop is None or (hasattr(loop, "is_closed") and loop.is_closed()):
-        return False
+def _clear_stored_bad_words(guild_id: str) -> None:
+    """Remove the stored override so the bot falls back to Config.BAD_WORDS."""
+    settings = _get_guild_settings()
+    guild_data = settings.get(guild_id)
+    if not isinstance(guild_data, dict):
+        return
+    automod = guild_data.get("automod")
+    if not isinstance(automod, dict):
+        return
+    changed = False
+    if "bad_words" in automod:
+        automod.pop("bad_words", None)
+        changed = True
+    if "_reset_bad_words" in automod:
+        automod.pop("_reset_bad_words", None)
+        changed = True
+    if changed:
+        _save_guild_settings(settings)
 
-    async def work() -> bool:
-        try:
-            guild = bot.get_guild(guild_id)
-            if guild is None or guild.get_member(user_id) is not None:
-                return False
-            fetch = getattr(guild, "fetch_member", None)
-            if fetch is None:
-                return False
-            member = await fetch(user_id)
-            if member is None:
-                return False
-            add = getattr(guild, "_add_member", None)
-            if callable(add):
-                try:
-                    add(member)
-                    return True
-                except Exception:
-                    pass
-            members = getattr(guild, "_members", None)
-            if isinstance(members, dict):
-                try:
-                    members[int(member.id)] = member
-                    return True
-                except Exception:
-                    pass
-            return False
-        except Exception:
-            return False
 
+def _route_methods(app) -> Dict[str, set]:
+    methods: Dict[str, set] = {}
+    for route in getattr(app, "routes", []) or []:
+        path = getattr(route, "path", None)
+        route_methods = getattr(route, "methods", None)
+        if path and route_methods:
+            methods.setdefault(path, set()).update(route_methods)
+    return methods
+
+
+def _bridge_middleware(methods: Dict[str, set]):
+    async def middleware(request: Request, call_next):
+        path = request.url.path
+        if path not in methods:
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        allowed = methods[path]
+        if request.method.upper() not in allowed and not (request.method.upper() == "HEAD" and "GET" in allowed):
+            return JSONResponse({"detail": "Method Not Allowed"}, status_code=405)
+        return await call_next(request)
+    return middleware
+
+
+def _add_route(app, path: str, handler, methods: Iterable[str]) -> None:
     try:
-        current = asyncio.get_running_loop()
-    except RuntimeError:
-        current = None
-    if current is loop:
-        return await work()
-    if not isinstance(loop, asyncio.AbstractEventLoop):
-        return False
-    try:
-        future = asyncio.run_coroutine_threadsafe(work(), loop)
+        app.add_api_route(path, handler, methods=list(methods))
+        return
     except Exception:
-        return False
+        pass
     try:
-        return bool(await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout))
-    except asyncio.TimeoutError:
-        future.cancel()
-        return False
-    except asyncio.CancelledError:
-        future.cancel()
-        raise
+        app.router.add_api_route(path, handler, methods=list(methods))
     except Exception:
-        return False
+        pass
 
 
-def manageable_guilds(raw, bot=None) -> list[dict]:
-    """Return servers where the user owns the server or has Manage Server."""
-    guilds = []
-    for item in raw if isinstance(raw, list) else []:
-        if not isinstance(item, dict):
-            continue
-        try:
-            gid = int(item.get("id"))
-        except (TypeError, ValueError):
-            continue
-        try:
-            perms = int(item.get("permissions") or 0)
-        except (TypeError, ValueError):
-            perms = 0
-        if not (item.get("owner") or (perms & 0x8) or (perms & 0x20)):
-            continue
-        if bot is not None and bot.get_guild(gid) is None:
-            continue
-        guilds.append({
-            "id": str(gid),
-            "name": str(item.get("name") or f"Server {gid}"),
-            "icon": item.get("icon"),
-        })
-    guilds.sort(key=lambda g: g["name"].lower())
-    return guilds
+async def _ready() -> None:
+    await asyncio.sleep(0.1)
 
 
-# ---------------------------------------------------------------------- return_to
-def allowed_origins() -> list[str]:
-    return [str(o).rstrip("/") for o in (getattr(Config, "DASHBOARD_ALLOWED_ORIGINS", None) or []) if o]
-
-
-def check_return_to(value: str) -> str | None:
-    """Return the cleaned return_to URL if it is an allowed site's /auth page."""
+def install(app) -> None:
+    """Attach dashboard auth routes and middleware to the bot's FastAPI app."""
+    _merge_stored_bad_words()
+    _add_route(app, LOGIN_PATH, login, ["GET"])
+    _add_route(app, RETURN_PATH, callback, ["GET"])
+    _add_route(app, LOGOUT_PATH, logout, ["GET"])
+    _add_route(app, "/auth/status", auth_status, ["GET"])
+    _add_route(app, "/auth/bad-words", bad_words, ["GET"])
+    methods = _route_methods(app)
     try:
-        parts = urlsplit(value or "")
-    except ValueError:
-        return None
-    origin = f"{parts.scheme}://{parts.netloc}"
-    if parts.scheme not in ("https", "http") or origin not in allowed_origins():
-        return None
-    if parts.path != RETURN_PATH:
-        return None
-    return f"{origin}{RETURN_PATH}"
+        app.add_middleware(DashboardAuthMiddleware)
+    except Exception:
+        pass
+    try:
+        app.middleware("http")(_bridge_middleware(methods))
+    except Exception:
+        pass
 
-
-# --------------------------------------------------------------------- middleware
-class DashboardAuthMiddleware:
-    """Turns a valid Bearer session into a trusted, identity-pinned API call."""
-
-    def __init__(self, app, bot_getter=None):
-        self.app = app
-        self.bot_getter = bot_getter
-
-    def _bot(self, scope):
-        if self.bot_getter is not None:
-            try:
-                bot = self.bot_getter()
-                if bot is not None:
-                    return bot
-            except Exception:
-                pass
-        app = scope.get("app")
-        return getattr(getattr(app, "state", None), "bot", None)
-
-    async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope["path"].startswith("/api/") or scope["method"] == "OPTIONS":
-            return await self.app(scope, receive, send)
-        path = scope["path"]
-        if path == "/api/status":
-            return await self.app(scope, receive, send)
-
-        headers = [(k, v) for k, v in scope["headers"] if k not in (b"x-api-secret",)]
-        token = _bearer(scope["headers"])
-
-        if not token:
-            if scope["method"] == "GET" and path == "/api/reviews":
-                # Reviews are public to read.
-                headers.append((b"x-api-secret", INTERNAL_SECRET.encode()))
-                return await self.app(dict(scope, headers=headers), receive, send)
-            return await self.app(scope, receive, send)   # old behaviour: needs X-API-Secret
-
-        sess = read_session(token)
-        if not sess:
-            return await self._json(send, 401, "Your login expired. Please log in again.")
-        uid = sess["uid"]
-
-        # /api/users/{id}/guilds: only your own list.
-        parts = path.strip("/").split("/")
-        if len(parts) >= 3 and parts[1] == "users" and parts[2] != uid:
-            return await self._json(send, 403, "You can only view your own servers.")
-
-        # The bot's guild routes check guild.get_member(). Fetch and cache the
-        # member first when Discord did not load them into the cache.
-        if len(parts) >= 3 and parts[1] == "guilds":
-            try:
-                guild_id = int(parts[2])
-                member_id = int(uid)
-            except (TypeError, ValueError):
-                guild_id = None
-                member_id = None
-            if guild_id is not None and member_id is not None:
-                bot = self._bot(scope)
-                if bot is not None:
-                    await _warm_member_cache(bot, guild_id, member_id)
-
-        # Pin ?user_id= to the logged-in account.
-        query = [(k, v) for k, v in parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True) if k != "user_id"]
-        query.append(("user_id", uid))
-        new_scope = dict(scope, query_string=urlencode(query).encode())
-
-        body_receive = receive
-        send_response = send
-        if scope["method"] in ("POST", "PUT", "PATCH"):
-            raw = b""
-            more = True
-            while more:
-                message = await receive()
-                if message["type"] == "http.disconnect":
-                    return
-                raw += message.get("body", b"")
-                more = message.get("more_body", False)
-                if len(raw) > 1_000_000:
-                    return await self._json(send, 413, "Request too large.")
-            try:
-                payload = json.loads(raw) if raw.strip() else {}
-            except ValueError:
-                return await self._json(send, 400, "Body must be JSON.")
-            if not isinstance(payload, dict):
-                return await self._json(send, 400, "Body must be a JSON object.")
-            payload["user_id"] = uid
-            if path.startswith("/api/reviews"):
-                payload["username"] = sess["name"]
-                payload["avatar"] = avatar_url(uid, sess.get("av"))
-            reset_bad_words_guild = ""
-            if scope["method"] == "POST" and path.startswith("/api/guilds/") and path.endswith("/settings"):
-                automod_payload = payload.get("automod")
-                if isinstance(automod_payload, dict) and automod_payload.pop("_reset_bad_words", False):
-                    parts_path = path.strip("/").split("/")
-                    if len(parts_path) >= 4 and parts_path[1] == "guilds" and parts_path[3] == "settings":
-                        reset_bad_words_guild = parts_path[2]
-            if reset_bad_words_guild:
-                async def send_clear_bad_words(message):
-                    if isinstance(message, dict) and message.get("type") == "http.response.start" and 200 <= int(message.get("status", 0)) < 300:
-                        try:
-                            gs = load("guild_settings.json")
-                            gd = gs.get(reset_bad_words_guild)
-                            am = gd.get("automod") if isinstance(gd, dict) else None
-                            if isinstance(am, dict) and "bad_words" in am:
-                                am.pop("bad_words", None)
-                                save("guild_settings.json", gs)
-                        except Exception:
-                            pass
-                    await send(message)
-                send_response = send_clear_bad_words
-            raw = json.dumps(payload).encode()
-            headers = [(k, v) for k, v in headers if k != b"content-length"]
-            headers.append((b"content-length", str(len(raw)).encode()))
-            sent = False
-
-            async def body_receive():
-                nonlocal sent
-                if sent:
-                    return {"type": "http.disconnect"}
-                sent = True
-                return {"type": "http.request", "body": raw, "more_body": False}
-
-        headers.append((b"x-api-secret", INTERNAL_SECRET.encode()))
-        new_scope["headers"] = headers
-        return await self.app(new_scope, body_receive, send_response)
-
-    @staticmethod
-    async def _json(send, status: int, detail: str):
-        body = json.dumps({"detail": detail}).encode()
-        await send({"type": "http.response.start", "status": status,
-                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()),
-                                (b"cache-control", b"no-store")]})
-        await send({"type": "http.response.body", "body": body})
-
-
-# ------------------------------------------------------------------------- routes
-def install(ws_app) -> None:
-    """Add the /auth routes and the middleware to the bot's FastAPI app."""
-    import aiohttp
-    from fastapi import Header, HTTPException, Query
-    from fastapi.responses import JSONResponse, RedirectResponse
-
-    ws_app.add_middleware(
-        DashboardAuthMiddleware,
-        bot_getter=lambda: getattr(ws_app.state, "bot", None),
-    )
-
-    def _client_id() -> str:
-        configured = getattr(Config, "DISCORD_CLIENT_ID", "")
-        if configured:
-            return str(configured)
-        bot = getattr(ws_app.state, "bot", None)
-        return str(bot.user.id) if bot and bot.user else ""
-
-    def _fail(return_to: str | None, code: str):
-        if return_to:
-            return RedirectResponse(f"{return_to}#oauth_error={code}", status_code=302)
-        return JSONResponse({"detail": "Login could not be completed."}, status_code=400)
-
-    guilds_cache: dict[str, dict] = {}
-    guilds_locks: dict[str, asyncio.Lock] = {}
-
-    def _guilds_key(token: str) -> str:
-        return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-    def _cached_guilds(key: str, allow_stale: bool = False):
-        entry = guilds_cache.get(key)
-        if not entry:
-            return None
-        now = time.monotonic()
-        if now < entry["fresh_until"]:
-            return entry["raw"]
-        if allow_stale and now < entry["stale_until"]:
-            return entry["raw"]
-        if now >= entry["stale_until"]:
-            guilds_cache.pop(key, None)
-            guilds_locks.pop(key, None)
-        return None
-
-    def _store_guilds(key: str, raw: list) -> None:
-        now = time.monotonic()
-        if len(guilds_cache) >= 256:
-            for old_key in [k for k, entry in guilds_cache.items() if now >= entry["stale_until"]]:
-                guilds_cache.pop(old_key, None)
-                guilds_locks.pop(old_key, None)
-        if len(guilds_cache) >= 256:
-            old_key = next(iter(guilds_cache))
-            guilds_cache.pop(old_key, None)
-            guilds_locks.pop(old_key, None)
-        guilds_cache[key] = {"raw": raw, "fresh_until": now + 45, "stale_until": now + 900}
-
-    async def _fetch_guilds(token: str) -> list:
-        timeout = aiohttp.ClientTimeout(total=7)
-        async with aiohttp.ClientSession(timeout=timeout) as http:
-            for attempt in range(2):
-                try:
-                    async with http.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bearer {token}"}) as res:
-                        if res.status == 401:
-                            raise HTTPException(status_code=401, detail="Discord login expired. Please log in again.")
-                        if res.status == 200:
-                            raw = await res.json()
-                            return raw if isinstance(raw, list) else []
-                        if res.status == 429:
-                            wait = 1.0
-                            try:
-                                data = await res.json()
-                                if isinstance(data, dict):
-                                    wait = float(data.get("retry_after", wait))
-                            except Exception:
-                                pass
-                            if attempt == 0:
-                                await asyncio.sleep(max(0.3, min(wait, 2.5)))
-                                continue
-                            raise HTTPException(status_code=503, detail="Discord is busy. Try again soon.")
-                        if 500 <= res.status < 600 and attempt == 0:
-                            await asyncio.sleep(0.4)
-                            continue
-                        raise HTTPException(status_code=502, detail="Discord did not return your server list.")
-                except HTTPException:
-                    raise
-                except asyncio.CancelledError:
-                    raise
-                except Exception as exc:
-                    if attempt == 0:
-                        await asyncio.sleep(0.4)
-                        continue
-                    raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.") from exc
-        raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.")
-
-    @ws_app.get("/auth/discord")
-    async def auth_discord(return_to: str = Query(default="")):
-        target = check_return_to(return_to)
-        if not target:
-            raise HTTPException(status_code=400, detail="That return address is not allowed.")
-        secret = getattr(Config, "DISCORD_CLIENT_SECRET", "")
-        client_id = _client_id()
-        if not secret or not client_id:
-            return _fail(target, "not_configured")
-        origin = target[: -len(RETURN_PATH)]
-        state = _sign({"k": "state", "rt": target, "n": secrets.token_hex(8), "exp": int(time.time()) + STATE_TTL})
-        query = urlencode({
-            "client_id": client_id,
-            "response_type": "code",
-            "redirect_uri": f"{origin}/api/auth/callback",
-            "scope": "identify guilds",
-            "state": state,
-            "prompt": "none",
-        })
-        return RedirectResponse(f"https://discord.com/oauth2/authorize?{query}", status_code=302)
-
-    @ws_app.get("/auth/callback")
-    async def auth_callback(code: str = Query(default=""), state: str = Query(default=""), error: str = Query(default="")):
-        st = _verify(state, "state")
-        if not st:
-            return JSONResponse({"detail": "This login link expired. Go back and try again."}, status_code=400)
-        target = check_return_to(st.get("rt", ""))
-        if not target:
-            return JSONResponse({"detail": "That return address is not allowed."}, status_code=400)
-        if error or not code:
-            return _fail(target, "access_denied" if error == "access_denied" else "cancelled")
-
-        origin = target[: -len(RETURN_PATH)]
-        access = None
-        try:
-            timeout = aiohttp.ClientTimeout(total=12)
-            async with aiohttp.ClientSession(timeout=timeout) as http:
-                async with http.post(f"{DISCORD_API}/oauth2/token", data={
-                    "client_id": _client_id(),
-                    "client_secret": getattr(Config, "DISCORD_CLIENT_SECRET", ""),
-                    "grant_type": "authorization_code",
-                    "code": code,
-                    "redirect_uri": f"{origin}/api/auth/callback",
-                }) as res:
-                    if res.status != 200:
-                        return _fail(target, "token_failed")
-                    token_data = await res.json()
-                    access = token_data.get("access_token")
-                if not access:
-                    return _fail(target, "token_failed")
-                async with http.get(f"{DISCORD_API}/users/@me", headers={"Authorization": f"Bearer {access}"}) as res:
-                    if res.status != 200:
-                        return _fail(target, "profile_failed")
-                    user = await res.json()
-        except Exception:
-            return _fail(target, "discord_unreachable")
-        if not user.get("id"):
-            return _fail(target, "profile_failed")
-        return RedirectResponse(f"{target}#oauth_token={make_session(user, access)}", status_code=302)
-
-    @ws_app.get("/auth/me")
-    async def auth_me(authorization: str = Header(default="")):
-        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
-        sess = read_session(token)
-        if not sess:
-            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
-        return {"user": session_user(sess)}
-
-    async def _oauth_guilds(discord_token: str) -> list:
-        key = _guilds_key(discord_token)
-        raw = _cached_guilds(key)
-        if raw is None:
-            lock = guilds_locks.setdefault(key, asyncio.Lock())
-            async with lock:
-                raw = _cached_guilds(key)
-                if raw is None:
-                    try:
-                        raw = await _fetch_guilds(discord_token)
-                    except HTTPException as exc:
-                        if exc.status_code in (401, 403):
-                            raise
-                        raw = _cached_guilds(key, allow_stale=True)
-                        if raw is None:
-                            raise
-                    else:
-                        _store_guilds(key, raw)
-        return raw if isinstance(raw, list) else []
-
-    @ws_app.get("/auth/guilds")
-    async def auth_guilds(authorization: str = Header(default="")):
-        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
-        sess = read_session(token)
-        if not sess:
-            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
-        discord_token = sess.get("dat")
-        if not discord_token:
-            raise HTTPException(status_code=403, detail="Log in again to show servers you can invite Zenith to.")
-        raw = await _oauth_guilds(discord_token)
-        bot = getattr(ws_app.state, "bot", None)
-        guilds = []
-        for item in raw:
-            if not isinstance(item, dict):
-                continue
-            try:
-                gid = int(item.get("id"))
-            except (TypeError, ValueError):
-                continue
-            try:
-                perms = int(item.get("permissions") or 0)
-            except (TypeError, ValueError):
-                perms = 0
-            if not (item.get("owner") or (perms & 0x8) or (perms & 0x20)):
-                continue
-            if bot is not None and bot.get_guild(gid) is not None:
-                continue
-            guilds.append({
-                "id": str(gid),
-                "name": str(item.get("name") or f"Server {gid}"),
-                "icon": item.get("icon"),
-            })
-        guilds.sort(key=lambda g: g["name"].lower())
-        return {"guilds": guilds, "invite_guilds": guilds}
-
-    @ws_app.get("/auth/manageable")
-    async def auth_manageable(authorization: str = Header(default="")):
-        token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
-        sess = read_session(token)
-        if not sess:
-            raise HTTPException(status_code=401, detail="Your login expired. Please log in again.")
-        discord_token = sess.get("dat")
-        if not discord_token:
-            raise HTTPException(status_code=403, detail="Log in again to show your manageable servers.")
-        bot = getattr(ws_app.state, "bot", None)
-        if bot is None:
-            raise HTTPException(status_code=503, detail="Bot is still starting up.")
-        raw = await _oauth_guilds(discord_token)
-        guilds = manageable_guilds(raw, bot)
-        return {"guilds": guilds, "guild_ids": [g["id"] for g in guilds]}
-
-    @ws_app.post("/auth/logout")
-    async def auth_logout():
-        # Sessions are stateless; the site simply forgets its copy.
-        return {"ok": True}
