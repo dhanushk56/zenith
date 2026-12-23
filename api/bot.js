@@ -81,3 +81,6 @@ module.exports = async function handler(req, res) {
   res.writeHead(upstream.status, out);
   res.end(method === "HEAD" ? undefined : payload);
 };
+
+// Keep the raw request body so long Discord IDs are not rounded by the parser.
+module.exports.config = { api: { bodyParser: false } };

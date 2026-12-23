@@ -81,6 +81,15 @@
       var mode = byId("lv_mode");
       if (mode) mode.value = "both";
     }
+
+    var autoTab = el.panels.querySelector("#tab-automod");
+    var wlTop = autoTab && autoTab.querySelector(".am-wl-top");
+    if (wlTop && wlTop.closest) {
+      var wlCard = wlTop.closest(".panel-card");
+      if (wlCard && wlCard.parentElement === autoTab && autoTab.firstElementChild !== wlCard) {
+        autoTab.insertBefore(wlCard, autoTab.firstElementChild);
+      }
+    }
     switchTab(state.tab);
   };
 })();
