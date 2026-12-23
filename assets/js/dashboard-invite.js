@@ -81,41 +81,55 @@
     if (button) button.href = inviteUrlFor("");
   }
 
-  function showInviteOnlyState() {
+  function showInviteOnlyState(hasInviteServers) {
     const connect = $("#dashConnect");
     const app = $("#dashApp");
     if (!app || !app.hidden) return;
     if (connect) connect.hidden = true;
     app.hidden = false;
     const srvList = $("#srvList");
-    if (srvList) srvList.innerHTML = '<p class="srv-empty">No servers with Zenith yet.</p>';
+    if (srvList) srvList.innerHTML = hasInviteServers
+      ? '<p class="srv-empty">No servers with Zenith yet.</p>'
+      : '<p class="srv-empty">No manageable servers.</p>';
     const avatar = $("#dashAvatar");
     if (avatar) avatar.textContent = "Z";
     const name = $("#dashGuildName");
     if (name) name.textContent = "Invite Zenith";
     const meta = $("#dashGuildMeta");
-    if (meta) meta.textContent = "Add Zenith to a server you manage.";
+    if (meta) meta.textContent = hasInviteServers
+      ? "Add Zenith to a server you manage."
+      : "You need Manage Server permission in a server.";
     const banner = $("#dashBanner");
     if (banner) {
       banner.className = "dash-banner";
-      banner.innerHTML = icon("alert") + "<span>Zenith is not in a server you manage yet. Use Invite Zenith in the server list.</span>";
+      banner.innerHTML = icon("alert") + "<span>" + (hasInviteServers
+        ? "Zenith is not in a server you manage yet. Use Invite Zenith in the server list."
+        : "You don't have any manageable servers.") + "</span>";
     }
     const tabs = $("#dashTabs");
     if (tabs) tabs.innerHTML = "";
     const panels = $("#dashPanels");
     if (panels && !panels.children.length) {
-      panels.innerHTML =
-        `<div class="panel-card srv-empty-card">` +
-          `<h3>${icon("plus")} Add Zenith to a server</h3>` +
-          `<p class="pc-sub">Choose a server you manage in the Invite Zenith list, or use the button below to pick a server in Discord.</p>` +
-          `<a class="btn btn-primary" href="${esc(inviteUrlFor(""))}" target="_blank" rel="noopener">${icon("plus")} Invite Zenith</a>` +
-        `</div>`;
+      panels.innerHTML = hasInviteServers
+        ? `<div class="panel-card srv-empty-card">` +
+            `<h3>${icon("plus")} Add Zenith to a server</h3>` +
+            `<p class="pc-sub">Choose a server you manage in the Invite Zenith list, or use the button below to pick a server in Discord.</p>` +
+            `<a class="btn btn-primary" href="${esc(inviteUrlFor(""))}" target="_blank" rel="noopener">${icon("plus")} Invite Zenith</a>` +
+          `</div>`
+        : `<div class="panel-card srv-empty-card">` +
+            `<h3>${icon("alert")} No manageable servers</h3>` +
+            `<p class="pc-sub">You don't have any manageable servers. Ask for Manage Server permission, or invite Zenith to a server you manage.</p>` +
+            `<a class="btn btn-primary" href="${esc(inviteUrlFor(""))}" target="_blank" rel="noopener">${icon("plus")} Invite Zenith</a>` +
+          `</div>`;
     }
   }
 
   async function fetchBotIds(user) {
     try {
-      const res = await auth.apiFetch(`/api/users/${encodeURIComponent(user.id)}/guilds`);
+      let res = await auth.apiFetch("/api/auth/manageable");
+      if (res.status === 404) {
+        res = await auth.apiFetch(`/api/users/${encodeURIComponent(user.id)}/guilds`);
+      }
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
       if (!data) return null;
@@ -196,7 +210,7 @@
     const inviteGuilds = await fetchInviteGuilds(botIds);
     if (request !== seq) return;
     renderInviteGuilds(inviteGuilds);
-    if (!botIds.length) showInviteOnlyState();
+    if (!botIds.length) showInviteOnlyState(inviteGuilds.length > 0);
   }
 
   function schedule() {

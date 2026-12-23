@@ -337,13 +337,16 @@
   /* ------------------------------------------------------------- bot calls */
   async function loadGuilds() {
     const user = state.user;
-    const res = await auth.apiFetch(`/api/users/${encodeURIComponent(user.id)}/guilds`);
+    let res = await auth.apiFetch("/api/auth/manageable");
+    if (res.status === 404) {
+      res = await auth.apiFetch(`/api/users/${encodeURIComponent(user.id)}/guilds`);
+    }
     if (!res.ok) throw await readError(res, `Could not load your servers (${res.status}).`);
     let data = null;
     try { data = parseJson(await res.text()); } catch (_) {}
     const ids = ((data && data.guild_ids) || []).map(String);
     if (!ids.length) {
-      throw new Error("No servers found where you have Administrator or Manage Server permission.");
+      throw new Error("You don't have any manageable servers.");
     }
     state.guildIds = ids;
     state.cache = {};
@@ -693,7 +696,8 @@
           (role) =>
             `<option value="${esc(role.id)}"${String(selected || "") === String(role.id) ? " selected" : ""}>${esc(role.name)}</option>`
         )
-        .join("")
+        .join("") +
+      ""
     );
   }
 
