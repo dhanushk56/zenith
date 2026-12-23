@@ -55,7 +55,12 @@ module.exports = async function handler(req, res) {
   const method = String(req.method || "GET").toUpperCase();
   const headers = {};
   if (req.headers.authorization) headers.authorization = req.headers.authorization;
-  if (req.headers["content-type"]) headers["content-type"] = req.headers["content-type"];
+  if (req.headers["content-type"]) {
+    // The browser sends JSON as text/plain so Vercel does not parse and round
+    // long Discord IDs. Forward the exact body as JSON to the bot.
+    const type = String(req.headers["content-type"]);
+    headers["content-type"] = /^text\/plain\b/i.test(type) ? "application/json" : type;
+  }
   if (req.headers.accept) headers.accept = req.headers.accept;
 
   let body;

@@ -260,7 +260,9 @@
     const headers = new Headers(options.headers || {});
     if (state.token) headers.set("Authorization", "Bearer " + state.token);
     if (typeof options.body === "string" && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
+      // Send JSON as plain text so the Vercel body parser does not round long IDs.
+      // api/bot.js changes this header to application/json before calling the bot.
+      headers.set("Content-Type", "text/plain;charset=UTF-8");
     }
     return fetch(apiBase() + path, Object.assign({ cache: "no-store" }, options, { headers })).then((res) => {
       if (res.status === 401 && state.token) clearSession();
