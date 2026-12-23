@@ -26,6 +26,7 @@ Discord developer portal -> OAuth2 -> Redirects, add:
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -261,6 +262,76 @@ def install(ws_app) -> None:
             return RedirectResponse(f"{return_to}#oauth_error={code}", status_code=302)
         return JSONResponse({"detail": "Login could not be completed."}, status_code=400)
 
+    guilds_cache: dict[str, dict] = {}
+    guilds_locks: dict[str, asyncio.Lock] = {}
+
+    def _guilds_key(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def _cached_guilds(key: str, allow_stale: bool = False):
+        entry = guilds_cache.get(key)
+        if not entry:
+            return None
+        now = time.monotonic()
+        if now < entry["fresh_until"]:
+            return entry["raw"]
+        if allow_stale and now < entry["stale_until"]:
+            return entry["raw"]
+        if now >= entry["stale_until"]:
+            guilds_cache.pop(key, None)
+            guilds_locks.pop(key, None)
+        return None
+
+    def _store_guilds(key: str, raw: list) -> None:
+        now = time.monotonic()
+        if len(guilds_cache) >= 256:
+            for old_key in [k for k, entry in guilds_cache.items() if now >= entry["stale_until"]]:
+                guilds_cache.pop(old_key, None)
+                guilds_locks.pop(old_key, None)
+        if len(guilds_cache) >= 256:
+            old_key = next(iter(guilds_cache))
+            guilds_cache.pop(old_key, None)
+            guilds_locks.pop(old_key, None)
+        guilds_cache[key] = {"raw": raw, "fresh_until": now + 45, "stale_until": now + 900}
+
+    async def _fetch_guilds(token: str) -> list:
+        timeout = aiohttp.ClientTimeout(total=7)
+        async with aiohttp.ClientSession(timeout=timeout) as http:
+            for attempt in range(2):
+                try:
+                    async with http.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bearer {token}"}) as res:
+                        if res.status == 401:
+                            raise HTTPException(status_code=401, detail="Discord login expired. Please log in again.")
+                        if res.status == 200:
+                            raw = await res.json()
+                            return raw if isinstance(raw, list) else []
+                        if res.status == 429:
+                            wait = 1.0
+                            try:
+                                data = await res.json()
+                                if isinstance(data, dict):
+                                    wait = float(data.get("retry_after", wait))
+                            except Exception:
+                                pass
+                            if attempt == 0:
+                                await asyncio.sleep(max(0.3, min(wait, 2.5)))
+                                continue
+                            raise HTTPException(status_code=503, detail="Discord is busy. Try again soon.")
+                        if 500 <= res.status < 600 and attempt == 0:
+                            await asyncio.sleep(0.4)
+                            continue
+                        raise HTTPException(status_code=502, detail="Discord did not return your server list.")
+                except HTTPException:
+                    raise
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    if attempt == 0:
+                        await asyncio.sleep(0.4)
+                        continue
+                    raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.") from exc
+        raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.")
+
     @ws_app.get("/auth/discord")
     async def auth_discord(return_to: str = Query(default="")):
         target = check_return_to(return_to)
@@ -338,19 +409,23 @@ def install(ws_app) -> None:
         discord_token = sess.get("dat")
         if not discord_token:
             raise HTTPException(status_code=403, detail="Log in again to show servers you can invite Zenith to.")
-        try:
-            timeout = aiohttp.ClientTimeout(total=12)
-            async with aiohttp.ClientSession(timeout=timeout) as http:
-                async with http.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bearer {discord_token}"}) as res:
-                    if res.status == 401:
-                        raise HTTPException(status_code=401, detail="Discord login expired. Please log in again.")
-                    if res.status != 200:
-                        raise HTTPException(status_code=502, detail="Discord did not return your server list.")
-                    raw = await res.json()
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.")
+        key = _guilds_key(discord_token)
+        raw = _cached_guilds(key)
+        if raw is None:
+            lock = guilds_locks.setdefault(key, asyncio.Lock())
+            async with lock:
+                raw = _cached_guilds(key)
+                if raw is None:
+                    try:
+                        raw = await _fetch_guilds(discord_token)
+                    except HTTPException as exc:
+                        if exc.status_code in (401, 403):
+                            raise
+                        raw = _cached_guilds(key, allow_stale=True)
+                        if raw is None:
+                            raise
+                    else:
+                        _store_guilds(key, raw)
         bot = getattr(ws_app.state, "bot", None)
         guilds = []
         for item in raw if isinstance(raw, list) else []:
