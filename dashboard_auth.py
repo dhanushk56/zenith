@@ -195,6 +195,7 @@ class DashboardAuthMiddleware:
         new_scope = dict(scope, query_string=urlencode(query).encode())
 
         body_receive = receive
+        send_response = send
         if scope["method"] in ("POST", "PUT", "PATCH"):
             raw = b""
             more = True
@@ -216,6 +217,27 @@ class DashboardAuthMiddleware:
             if path.startswith("/api/reviews"):
                 payload["username"] = sess["name"]
                 payload["avatar"] = avatar_url(uid, sess.get("av"))
+            reset_bad_words_guild = ""
+            if scope["method"] == "POST" and path.startswith("/api/guilds/") and path.endswith("/settings"):
+                automod_payload = payload.get("automod")
+                if isinstance(automod_payload, dict) and automod_payload.pop("_reset_bad_words", False):
+                    parts_path = path.strip("/").split("/")
+                    if len(parts_path) >= 4 and parts_path[1] == "guilds" and parts_path[3] == "settings":
+                        reset_bad_words_guild = parts_path[2]
+            if reset_bad_words_guild:
+                async def send_clear_bad_words(message):
+                    if isinstance(message, dict) and message.get("type") == "http.response.start" and 200 <= int(message.get("status", 0)) < 300:
+                        try:
+                            gs = load("guild_settings.json")
+                            gd = gs.get(reset_bad_words_guild)
+                            am = gd.get("automod") if isinstance(gd, dict) else None
+                            if isinstance(am, dict) and "bad_words" in am:
+                                am.pop("bad_words", None)
+                                save("guild_settings.json", gs)
+                        except Exception:
+                            pass
+                    await send(message)
+                send_response = send_clear_bad_words
             raw = json.dumps(payload).encode()
             headers = [(k, v) for k, v in headers if k != b"content-length"]
             headers.append((b"content-length", str(len(raw)).encode()))
@@ -230,7 +252,7 @@ class DashboardAuthMiddleware:
 
         headers.append((b"x-api-secret", INTERNAL_SECRET.encode()))
         new_scope["headers"] = headers
-        return await self.app(new_scope, body_receive, send)
+        return await self.app(new_scope, body_receive, send_response)
 
     @staticmethod
     async def _json(send, status: int, detail: str):

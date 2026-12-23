@@ -43,6 +43,7 @@
 
 .mod-row.an-row, .mod-head.an-head { grid-template-columns: minmax(0, 1fr) 90px; }
 .mod-row.an-row > input[type="number"] { width: 90px; justify-self: end; }
+.mod-row.an-row .an-event input[type="checkbox"] { width: 15px; height: 15px; min-width: 15px; flex: none; }
 .an-event { align-items: center; min-height: 38px; line-height: 1.4; }
 .an-event span { min-width: 0; overflow-wrap: anywhere; }
 
