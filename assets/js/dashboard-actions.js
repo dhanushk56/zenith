@@ -45,7 +45,7 @@
     state.giveaways[guildId] = { loading: true, items: [], error: "" };
     updateGiveawayList();
     try {
-      const data = await apiJson(guildPath("/giveaways"));
+      const data = await apiJson(guildPath("/giveaways") + "?user_id=" + encodeURIComponent(state.user.id));
       if (state.current !== guildId) return;
       state.giveaways[guildId] = { loading: false, items: normalizeGiveaways(data), error: "" };
     } catch (error) {
