@@ -42,6 +42,17 @@
     { id: "giveaways", label: "Giveaways", icon: "gift" },
     { id: "embed", label: "Embed Builder", icon: "wand" },
     { id: "utilities", label: "Utilities", icon: "globe" },
+    { id: "moderation", label: "Moderation", icon: "gavel" },
+    { id: "reports", label: "Reports", icon: "alert" },
+    { id: "reaction-roles", label: "Reaction Roles", icon: "tag" },
+    { id: "invite-tracking", label: "Invite Tracking", icon: "users" },
+    { id: "notifications", label: "Notifications", icon: "bell" },
+    { id: "economy", label: "Economy", icon: "coins" },
+    { id: "rules", label: "Rules", icon: "book" },
+    { id: "extra-owners", label: "Extra Owners", icon: "crown" },
+    { id: "premium", label: "Premium", icon: "star" },
+    { id: "no-prefix", label: "No-Prefix", icon: "terminal" },
+    { id: "mass-roles", label: "Mass Roles", icon: "users" },
   ];
 
   const AUTOMOD_MODULES = [
@@ -584,7 +595,7 @@
   }
 
   function mergeSettings(settings, patch) {
-    const mergeKeys = ["automod", "logging", "counting", "jtc", "antinuke", "autotranslate"];
+    const mergeKeys = ["automod", "logging", "counting", "jtc", "antinuke", "autotranslate", "moderation"];
     Object.keys(patch).forEach((key) => {
       if (key === "user_id") return;
       if (mergeKeys.indexOf(key) !== -1) {
