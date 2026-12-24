@@ -253,6 +253,69 @@
     if (!options.some(([value]) => value === current)) types.value = options[0][0];
   }
 
+  /* ------------------------------------------------------------------- fun */
+  function tabFun(settings) {
+    const commands = [
+      ["8ball", "Ask a yes/no question"],
+      ["coinflip", "Flip a coin"],
+      ["dice", "Roll dice, for example 2d6"],
+      ["rps", "Play Rock Paper Scissors"],
+      ["choose", "Pick an option from a list"],
+      ["reverse", "Reverse text"],
+      ["mock", "SpOnGeBoB mock text"],
+      ["emojify", "Convert text to emoji letters"],
+      ["rate", "Rate something out of 10"],
+      ["fact", "Get a random fact"],
+      ["roast", "Roast a member"],
+      ["compliment", "Compliment a member"],
+      ["ship", "Check member compatibility"],
+      ["trivia", "Answer a trivia question"],
+    ];
+    return (
+      `<div class="panel-card"><h3>${icon("sparkle")} Fun commands</h3>` +
+        '<p class="pc-sub">These commands do not require server configuration. Run them with slash commands or prefix commands in Discord.</p>' +
+        '<div class="switch-list">' +
+          commands.map(([command, description]) =>
+            `<div class="switch-row"><div><strong>/${esc(command)}</strong><small>${esc(description)}</small></div></div>`
+          ).join("") +
+        "</div></div>"
+    );
+  }
+
+  /* ------------------------------------------------------------------ games */
+  function tabGames(settings) {
+    const games = [
+      ["chess", "Timed chess match"],
+      ["checkers", "Two-player checkers"],
+      ["play2048", "Single-player 2048"],
+      ["ludo", "Ludo for 2-4 players"],
+      ["tictactoe", "Tic-Tac-Toe against a player or the bot"],
+      ["unscramble", "Unscramble a word for coins"],
+    ];
+    return (
+      `<div class="panel-card"><h3>${icon("gamepad")} Games</h3>` +
+        '<p class="pc-sub">Open a game directly from Discord with the slash commands below. Active chess and player-match data stays in the bot.</p>' +
+        '<div class="switch-list">' +
+          games.map(([command, description]) =>
+            `<div class="switch-row"><div><strong>/${esc(command)}</strong><small>${esc(description)}</small></div></div>`
+          ).join("") +
+        "</div></div>"
+    );
+  }
+
+  /* -------------------------------------------------------------------- afk */
+  function tabAfk(settings) {
+    return (
+      `<div class="panel-card"><h3>${icon("clock")} AFK</h3>` +
+        '<p class="pc-sub">Members set an AFK message with <code>/afk</code>. The bot clears AFK when they speak and shows a notice when they are mentioned.</p>' +
+        '<div class="switch-list">' +
+          '<div class="switch-row"><div><strong>/afk set</strong><small>Set an AFK status and optional reason</small></div></div>' +
+          '<div class="switch-row"><div><strong>/afk clear</strong><small>Clear your AFK status</small></div></div>' +
+          '<div class="switch-row"><div><strong>/afk status</strong><small>Check the current AFK status</small></div></div>' +
+        "</div></div>"
+    );
+  }
+
   /* ---------------------------------------------------------------- economy */
   function tabEconomy(settings) {
     const economy = asObject(settings.economy);

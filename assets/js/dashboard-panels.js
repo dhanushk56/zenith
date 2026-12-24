@@ -72,7 +72,7 @@
   }
 
   function panelShell(tabId, body) {
-    const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "no-prefix"];
+    const viewOnly = ["reaction-roles", "notifications", "economy", "fun", "games", "afk", "rules", "extra-owners", "premium", "no-prefix"];
     const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : tabId === "mass-roles" ? "mass-roles" : viewOnly.indexOf(tabId) !== -1 ? "none" : "settings";
     return (
       `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
@@ -109,6 +109,9 @@
       "invite-tracking": tabInviteTracking,
       notifications: tabNotifications,
       economy: tabEconomy,
+      fun: tabFun,
+      games: tabGames,
+      afk: tabAfk,
       rules: tabRules,
       "extra-owners": tabExtraOwners,
       premium: tabPremium,
@@ -176,6 +179,9 @@
       ["Join to Create", !!(asObject(settings.jtc).jtc_channel), "jtc"],
       ["Auto-translate", Object.values(asObject(settings.autotranslate)).some((item) => item && item.enabled), "utilities"],
       ["Forum auto-lock", Object.keys(asObject(settings.forum_auto_lock)).length > 0, "utilities"],
+      ["Fun commands", true, "fun"],
+      ["Games", true, "games"],
+      ["AFK", true, "afk"],
     ];
 
     return (
