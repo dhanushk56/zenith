@@ -125,7 +125,7 @@ module.exports = async function handler(req, res) {
     upstream = await upstreamRequest(target, method, headers, body);
     // Some bot builds moved the callback to /auth/discord/callback. Keep the
     // public /api/auth/callback URL working with either bot route.
-    if (upstream.status === 404 && method === "GET" && targetPath === "/auth/callback") {
+    if (upstream.status === 404 && (method === "GET" || method === "HEAD") && targetPath === "/auth/callback") {
       const fallback = new URL("/auth/discord/callback" + incoming.search, baseUrl);
       upstream = await upstreamRequest(fallback, method, headers, body);
     }
