@@ -539,7 +539,7 @@ def install(ws_app) -> None:
         raise HTTPException(status_code=502, detail="Could not reach Discord. Try again soon.")
 
     @ws_app.get("/auth/discord")
-    async def auth_discord(return_to: str = Query(default="")):
+    async def auth_discord(return_to: str = Query(default=""), consent: str = Query(default="")):
         target = check_return_to(return_to)
         if not target:
             raise HTTPException(status_code=400, detail="That return address is not allowed.")
@@ -555,7 +555,10 @@ def install(ws_app) -> None:
             "redirect_uri": f"{origin}/api/auth/callback",
             "scope": "identify guilds",
             "state": state,
-            "prompt": "none",
+            # prompt=none skips the Authorize screen, but Discord refuses it when the
+            # member has not approved these exact scopes yet (for example accounts that
+            # logged in before "guilds" was added). The callback then retries with consent=1.
+            "prompt": "consent" if consent else "none",
         })
         return RedirectResponse(f"https://discord.com/oauth2/authorize?{query}", status_code=302)
 
@@ -567,6 +570,11 @@ def install(ws_app) -> None:
         target = check_return_to(st.get("rt", ""))
         if not target:
             return JSONResponse({"detail": "That return address is not allowed."}, status_code=400)
+        if error in ("interaction_required", "consent_required", "login_required") and not code:
+            # Not a real cancel: Discord just needs the member to see the Authorize screen once.
+            origin = target[: -len(RETURN_PATH)]
+            retry = urlencode({"return_to": target, "consent": "1"})
+            return RedirectResponse(f"{origin}/api/auth/discord?{retry}", status_code=302)
         if error or not code:
             return _fail(target, "access_denied" if error == "access_denied" else "cancelled")
 
