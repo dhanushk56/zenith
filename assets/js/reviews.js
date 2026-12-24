@@ -4,6 +4,7 @@
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const esc = window.zenithEsc || ((value) => String(value == null ? "" : value));
+  const icon = (name, cls = "") => (window.zenithIcon ? window.zenithIcon(name, cls) : "");
   const auth = window.ZenithAuth;
 
   const el = {
@@ -141,6 +142,41 @@
     });
   }
 
+  function canDeleteReview(review, user) {
+    if (!user || String(review.userId || "") !== String(user.id)) return false;
+    const created = Number(review.createdAt);
+    if (!Number.isFinite(created) || created <= 0) return false;
+    const createdMs = created < 1e12 ? created * 1000 : created;
+    return Date.now() - createdMs <= 3 * 24 * 60 * 60 * 1000;
+  }
+
+  function renderReplies(review, user) {
+    const replies = Array.isArray(review.replies) ? review.replies : [];
+    const list = replies.map((reply) => {
+      const username = String(reply.username || "Member");
+      return (
+        `<div class="review-reply">` +
+          `<div class="review-reply-head"><strong>${esc(username)}</strong><small>${esc(timeAgo(reply.createdAt || reply.created_at))}</small></div>` +
+          `<p>${esc(reply.text || "")}</p>` +
+        "</div>"
+      );
+    }).join("");
+    const replyForm = user
+      ? `<form class="review-reply-form" data-review-reply="${esc(review.id)}">` +
+          `<label class="sr-only" for="review-reply-${esc(review.id)}">Reply to ${esc(review.username || "this review")}</label>` +
+          `<textarea id="review-reply-${esc(review.id)}" name="reply" maxlength="800" placeholder="Write a reply…" required></textarea>` +
+          `<button type="submit" class="btn btn-ghost btn-sm">${icon("send")} Reply</button>` +
+        "</form>"
+      : '<p class="review-reply-login"><a href="/login?next=reviews">Sign in</a> to reply.</p>';
+    return (
+      `<div class="review-replies">` +
+        `<h4>${icon("message")} Replies${replies.length ? ` (${replies.length})` : ""}</h4>` +
+        (list || '<p class="review-reply-empty">No replies yet.</p>') +
+        replyForm +
+      "</div>"
+    );
+  }
+
   function renderList() {
     if (!loaded) {
       el.list.innerHTML = '<div class="review-empty"><strong>Loading reviews…</strong><span>Fetching the latest ratings from the bot.</span></div>';
@@ -164,6 +200,10 @@
         const name = String(review.username || "Member");
         const when = review.createdAt ? timeAgo(review.createdAt) : "";
         const score = Math.round(Number(review.rating) || 0);
+        const user = currentUser();
+        const deleteButton = canDeleteReview(review, user)
+          ? `<button type="button" class="btn btn-ghost btn-sm review-delete" data-review-delete="${esc(review.id)}">${icon("x")} Delete</button>`
+          : "";
         return (
           `<article class="review-card">` +
             `<div class="review-head">` +
@@ -172,6 +212,8 @@
               `<span class="rev-stars" aria-label="${Number(review.rating) || 0} out of 5 stars">${starsHtml(score)}</span>` +
             `</div>` +
             (review.text ? `<p class="review-text">${esc(review.text)}</p>` : "") +
+            (deleteButton ? `<div class="review-actions">${deleteButton}</div>` : "") +
+            renderReplies(review, user) +
           `</article>`
         );
       })
@@ -259,6 +301,81 @@
       renderAll();
     }
   }
+
+  async function deleteReview(button) {
+    const reviewId = button.dataset.reviewDelete;
+    const user = currentUser();
+    if (!reviewId || !user || !auth) return;
+    if (!window.confirm("Delete your review? This cannot be undone.")) return;
+    button.disabled = true;
+    try {
+      const res = await auth.apiFetch(`/api/reviews/${encodeURIComponent(reviewId)}?user_id=${encodeURIComponent(user.id)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw await readError(res, `Could not delete the review (${res.status}).`);
+      reviews = reviews.filter((review) => String(review.id) !== String(reviewId));
+      renderAll();
+      if (window.zenithToast) window.zenithToast("Review deleted.", "ok");
+    } catch (error) {
+      button.disabled = false;
+      const message = (error && error.message) || "Could not delete the review.";
+      if (window.zenithToast) window.zenithToast(message, "err");
+      else setNote(message);
+    }
+  }
+
+  async function submitReply(form) {
+    const reviewId = form.dataset.reviewReply;
+    const input = form.elements.reply;
+    const text = String(input && input.value || "").trim();
+    const user = currentUser();
+    if (!reviewId || !user || !auth) return;
+    if (!text) {
+      if (input) input.focus();
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    const original = button ? button.innerHTML : "";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Sending…";
+    }
+    try {
+      const res = await auth.apiFetch(`/api/reviews/${encodeURIComponent(reviewId)}/reply`, {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) throw await readError(res, `Could not post your reply (${res.status}).`);
+      const reply = await res.json();
+      const review = reviews.find((item) => String(item.id) === String(reviewId));
+      if (review) {
+        if (!Array.isArray(review.replies)) review.replies = [];
+        review.replies.push(reply);
+        renderAll();
+      }
+      if (window.zenithToast) window.zenithToast("Reply posted.", "ok");
+    } catch (error) {
+      const message = (error && error.message) || "Could not post your reply.";
+      if (window.zenithToast) window.zenithToast(message, "err");
+      else setNote(message);
+    } finally {
+      if (button && button.isConnected) {
+        button.disabled = false;
+        button.innerHTML = original;
+      }
+    }
+  }
+
+  el.list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-review-delete]");
+    if (button) deleteReview(button);
+  });
+  el.list.addEventListener("submit", (event) => {
+    const form = event.target.closest("form[data-review-reply]");
+    if (!form) return;
+    event.preventDefault();
+    submitReply(form);
+  });
 
   /* ---------------------------------------------------------------- submit */
   el.form.addEventListener("submit", async (event) => {

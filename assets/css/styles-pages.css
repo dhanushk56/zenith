@@ -853,6 +853,23 @@
 .review-card .rev-stars { margin-left: auto; }
 .review-card .rev-stars .ico { width: 15px; height: 15px; }
 .review-text { margin-top: 12px; color: #cddcec; font-size: .92rem; white-space: pre-wrap; word-break: break-word; }
+.review-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
+.review-delete { color: var(--muted); }
+.review-delete:hover { color: #ff9a9a; }
+.review-replies { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.review-replies h4 { display: flex; align-items: center; gap: 7px; margin: 0 0 10px; color: var(--silver); font-size: .84rem; }
+.review-replies h4 .ico { width: 15px; height: 15px; color: var(--cyan); }
+.review-reply { margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: rgba(5, 17, 33, .55); }
+.review-reply-head { display: flex; align-items: baseline; gap: 9px; }
+.review-reply-head strong { color: var(--silver); font-size: .82rem; }
+.review-reply-head small { color: var(--faint); font-size: .72rem; }
+.review-reply p { margin: 5px 0 0; color: #cddcec; font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
+.review-reply-empty, .review-reply-login { margin: 0 0 10px; color: var(--faint); font-size: .8rem; }
+.review-reply-login a { color: var(--cyan); }
+.review-reply-form { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; }
+.review-reply-form textarea { min-height: 42px; max-height: 120px; flex: 1; resize: vertical; }
+.review-reply-form .ico { width: 15px; height: 15px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .review-empty { padding: 40px 24px; text-align: center; border: 1px dashed var(--line-2); border-radius: 16px; color: var(--muted); background: rgba(9, 25, 47, .4); }
 .review-empty strong { display: block; color: var(--silver); margin-bottom: 6px; }
 .review-foot { display: flex; gap: 12px; margin-top: 12px; color: var(--faint); font-size: .76rem; }
