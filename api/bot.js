@@ -1,10 +1,10 @@
 /* Vercel function: forwards dashboard API and OAuth calls to the bot.
    Set ZENITH_API_BASE in Vercel (for example http://23.134.124.183:19135).
    The browser only talks to this site over HTTPS, so the bot can stay on plain HTTP.
-   Paths: /api/auth/* -> bot /auth/*, /auth/* -> bot /auth/*,
-   other /api/* -> bot /api/*. The public host and HTTPS scheme are forwarded so OAuth
-   redirect_uri values point at this site, not at the bot's private address.
-   vercel.json sends every /api/* request and /auth/* request to this function. */
+   Paths: /api/auth/* -> bot /auth/*, other /api/* -> bot /api/*.
+   The public host and HTTPS scheme are forwarded so an OAuth handler can build
+   redirect_uri values on this site instead of the bot's private address.
+   vercel.json sends every /api/* request and the Discord callback to this function. */
 
 const http = require("http");
 const https = require("https");
@@ -97,8 +97,6 @@ module.exports = async function handler(req, res) {
     headers["content-type"] = /^text\/plain\b/i.test(type) ? "application/json" : type;
   }
   if (req.headers.accept) headers.accept = req.headers.accept;
-  if (req.headers.origin) headers.origin = req.headers.origin;
-  if (req.headers.referer) headers.referer = req.headers.referer;
 
   // Tell the bot which public site the visitor used. Node fetch ignores a Host
   // header, so use http.request below to set both Host and the forwarded headers.
