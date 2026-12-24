@@ -21,7 +21,7 @@
       "destination": "/api/bot?path=:path*"
     },
     {
-      "source": "/:path((?!api/|assets/|robots\\.txt).*)",
+      "source": "/:path((?!api/|assets/|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/api/page?path=:path"
     }
   ]

@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://zenith-nine-henna.vercel.app/sitemap.xml
