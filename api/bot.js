@@ -121,6 +121,7 @@ module.exports = async function handler(req, res) {
   const location = upstream.headers.location;
   if (location) out.location = Array.isArray(location) ? location[0] : location;
   out["cache-control"] = "no-store";
+  out["x-zenith-probe"] = (publicHost || "none") + "|" + publicProto;
 
   res.writeHead(upstream.status, out);
   res.end(method === "HEAD" ? undefined : upstream.payload);
