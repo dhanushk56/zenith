@@ -71,12 +71,13 @@ module.exports = async function handler(req, res) {
     const pubProto = firstHeader(req.headers["x-forwarded-proto"]) || "https";
     try {
       const raw = await new Promise((resolve, reject) => {
-        const probe = https.request("https://httpbin.org/headers", { method: "GET", headers: { host: pubHost, "x-forwarded-host": pubHost, "x-forwarded-proto": pubProto, "x-test": "probe" } }, (resp) => {
+        const probe = https.request("https://postman-echo.com/get", { method: "GET", headers: { host: pubHost, "x-forwarded-host": pubHost, "x-forwarded-proto": pubProto, "x-test": "probe" } }, (resp) => {
           const chunks = [];
           resp.on("data", (chunk) => chunks.push(chunk));
           resp.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
         });
         probe.on("error", reject);
+        probe.setTimeout(6000, () => probe.destroy(new Error("timeout")));
         probe.end();
       });
       res.statusCode = 200;
@@ -122,8 +123,13 @@ module.exports = async function handler(req, res) {
   if (publicHost) {
     headers.host = publicHost;
     headers["x-forwarded-host"] = publicHost;
+    headers["x-original-host"] = publicHost;
+    headers["x-forwarded-server"] = publicHost;
+    headers["x-public-url"] = publicProto + "://" + publicHost;
   }
   headers["x-forwarded-proto"] = publicProto;
+  headers["x-forwarded-scheme"] = publicProto;
+  headers["x-forwarded-port"] = publicProto === "https" ? "443" : "80";
   headers["accept-encoding"] = "identity";
 
   let body;
