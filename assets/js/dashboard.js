@@ -164,6 +164,7 @@
   const state = {
     user: null,
     guildIds: [],
+    guildMeta: {},
     cache: {},
     current: null,
     tab: "overview",
@@ -321,6 +322,7 @@
   function resetWorkspace() {
     state.user = null;
     state.guildIds = [];
+    state.guildMeta = {};
     state.cache = {};
     state.current = null;
     state.tab = "overview";
@@ -387,6 +389,15 @@
       throw new Error("No servers with Zenith yet.");
     }
     state.guildIds = ids;
+    state.guildMeta = Object.fromEntries(
+      ((data && data.guilds) || [])
+        .filter((guild) => guild && guild.id != null)
+        .map((guild) => [String(guild.id), {
+          id: String(guild.id),
+          name: String(guild.name || `Server ••••${String(guild.id).slice(-4)}`),
+          icon: guild.icon || null,
+        }])
+    );
     state.cache = {};
     state.current = null;
     state.tab = "overview";

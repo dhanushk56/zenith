@@ -3,7 +3,12 @@
 
   /* -------------------------------------------------------------- rendering */
   function guildAvatarHtml(guild) {
-    if (guild && guild.icon) return `<img src="${esc(guild.icon)}" alt="">`;
+    if (guild && guild.icon) {
+      const iconUrl = /^https?:\/\//i.test(guild.icon)
+        ? guild.icon
+        : `https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.${String(guild.icon).startsWith("a_") ? "gif" : "png"}`;
+      return `<img src="${esc(iconUrl)}" alt="">`;
+    }
     return esc(initials(guild && guild.name, 2));
   }
 
@@ -12,8 +17,9 @@
     el.srvList.innerHTML = state.guildIds
       .map((id) => {
         const cached = state.cache[id];
-        const name = cached && cached.guild ? cached.guild.name : "Server ••••" + id.slice(-4);
-        const avatar = guildAvatarHtml(cached && cached.guild);
+        const guild = (cached && cached.guild) || state.guildMeta[id] || { id, name: "Server ••••" + id.slice(-4) };
+        const name = guild.name || "Server ••••" + id.slice(-4);
+        const avatar = guildAvatarHtml(guild);
         return (
           `<button type="button" class="srv-btn${id === state.current ? " active" : ""}" data-guild="${esc(id)}">` +
             `<span class="srv-avatar">${avatar}</span>` +
