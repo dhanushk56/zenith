@@ -1,8 +1,13 @@
 /* Vercel function: forwards dashboard API and OAuth calls to the bot.
    Set ZENITH_API_BASE in Vercel (for example http://23.134.124.183:19135).
    The browser only talks to this site over HTTPS, so the bot can stay on plain HTTP.
-   Paths: /api/auth/* -> bot /auth/*, other /api/* -> bot /api/*.
-   vercel.json sends every /api/* request to this function. */
+   Paths: /api/auth/* -> bot /auth/*, /auth/discord/callback -> bot /auth/discord/callback,
+   other /api/* -> bot /api/*. The public host and HTTPS scheme are forwarded so OAuth
+   redirect_uri values point at this site, not at the bot's private address.
+   vercel.json sends every /api/* request and the OAuth callback to this function. */
+
+const http = require("http");
+const https = require("https");
 
 const PREFIXES = ["/api/", "/auth/"];
 
@@ -26,6 +31,29 @@ async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
   return chunks.length ? Buffer.concat(chunks) : undefined;
+}
+
+function firstHeader(value) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return String(raw || "").split(",")[0].trim();
+}
+
+function upstreamRequest(target, method, headers, body) {
+  return new Promise((resolve, reject) => {
+    const client = target.protocol === "https:" ? https : http;
+    const request = client.request(target, { method, headers }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => resolve({
+        status: response.statusCode || 502,
+        headers: response.headers,
+        payload: Buffer.concat(chunks),
+      }));
+      response.on("error", reject);
+    });
+    request.on("error", reject);
+    request.end(body);
+  });
 }
 
 module.exports = async function handler(req, res) {
@@ -63,28 +91,39 @@ module.exports = async function handler(req, res) {
   }
   if (req.headers.accept) headers.accept = req.headers.accept;
 
+  // Tell the bot which public site the visitor used. Node fetch ignores a Host
+  // header, so use http.request below to set both Host and the forwarded headers.
+  const publicHost = firstHeader(req.headers["x-forwarded-host"]) || firstHeader(req.headers.host);
+  const publicProto = firstHeader(req.headers["x-forwarded-proto"]) || "https";
+  if (publicHost) {
+    headers.host = publicHost;
+    headers["x-forwarded-host"] = publicHost;
+  }
+  headers["x-forwarded-proto"] = publicProto;
+  headers["accept-encoding"] = "identity";
+
   let body;
   if (method !== "GET" && method !== "HEAD") {
     try { body = await readBody(req); } catch { return sendJson(res, 400, "Could not read the request body."); }
+    if (body !== undefined) headers["content-length"] = Buffer.byteLength(body);
   }
 
   let upstream;
   try {
-    upstream = await fetch(target, { method, headers, body, redirect: "manual" });
+    upstream = await upstreamRequest(target, method, headers, body);
   } catch {
     return sendJson(res, 502, "The bot is offline or cannot be reached. Try again soon.");
   }
 
   const out = {};
-  const ct = upstream.headers.get("content-type");
-  if (ct) out["content-type"] = ct;
-  const location = upstream.headers.get("location");
-  if (location) out.location = location;
+  const ct = upstream.headers["content-type"];
+  if (ct) out["content-type"] = Array.isArray(ct) ? ct[0] : ct;
+  const location = upstream.headers.location;
+  if (location) out.location = Array.isArray(location) ? location[0] : location;
   out["cache-control"] = "no-store";
 
-  const payload = Buffer.from(await upstream.arrayBuffer());
   res.writeHead(upstream.status, out);
-  res.end(method === "HEAD" ? undefined : payload);
+  res.end(method === "HEAD" ? undefined : upstream.payload);
 };
 
 // Keep the raw request body so long Discord IDs are not rounded by the parser.
