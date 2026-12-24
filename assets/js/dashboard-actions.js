@@ -333,6 +333,47 @@
   }
 
   /* ---------------------------------------------------------------- handlers */
+  async function startJailLock(button) {
+    const channelId = nullableValue(valueOf("md_jail_channel"));
+    if (!channelId) {
+      toast("Choose the jail log channel before starting lockdown.", "err");
+      return;
+    }
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.textContent = "Starting…";
+    const holder = byId("jailLockProgress");
+    if (holder) {
+      holder.hidden = false;
+      holder.textContent = "Starting paced jail lockdown…";
+    }
+    try {
+      await apiJson(guildPath("/jail-lock"), {
+        method: "POST",
+        body: { channel_id: channelId },
+      });
+      toast("Jail lockdown started.", "ok");
+      for (let attempt = 0; attempt < 120; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const status = await apiJson(guildPath("/jail-lock/status") + "?user_id=" + encodeURIComponent(state.user.id));
+        if (holder) {
+          holder.textContent = status.running
+            ? `Locking channels: ${status.processed}/${status.total} checked, ${status.locked} locked`
+            : status.report || "Jail lockdown finished.";
+        }
+        if (!status.running) break;
+      }
+    } catch (error) {
+      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      toast((error && error.message) || "Could not start jail lockdown.", "err");
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.innerHTML = original;
+      }
+    }
+  }
+
   function handlePanelClick(event) {
     const target = event.target.closest("[data-action]");
     if (!target) return;
@@ -384,6 +425,10 @@
     }
     if (action === "gwy-end" || action === "gwy-reroll") {
       giveawayAction(target, action);
+      return;
+    }
+    if (action === "jail-lock") {
+      startJailLock(target);
       return;
     }
     if (action.indexOf("app-") === 0) {

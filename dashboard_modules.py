@@ -35,6 +35,7 @@ RR_FILE = "reaction_roles.json"
 NOTIFY_FILES = {"youtube": "youtube.json", "twitch": "twitch.json", "kick": "kick.json"}
 RR_BUTTON_STYLES = ("primary", "secondary", "success", "danger")
 RR_MAX_BUTTONS = 25
+JAIL_LOCK_STATES = {}
 
 
 def _member_name(guild: discord.Guild, raw_id) -> str | None:
@@ -98,11 +99,26 @@ def settings_data(bot, guild: discord.Guild) -> dict:
     gid = str(guild.id)
 
     jail = load("jail.json").get(gid, {}) or {}
-    jail_role = (jail.get("config") or {}).get("role")
+    jail_config = jail.get("config") or {}
+    jail_role = jail_config.get("role")
     jailed = jail.get("jailed") or {}
+    jailed_out = []
+    if isinstance(jailed, dict):
+        for uid, entry in jailed.items():
+            if isinstance(entry, dict):
+                auto_unjail_at = entry.get("auto_unjail_at")
+            else:
+                auto_unjail_at = None
+            jailed_out.append({
+                "id": str(uid),
+                "name": _member_name(guild, uid) or "Unknown member",
+                "auto_unjail_at": int(auto_unjail_at) if isinstance(auto_unjail_at, (int, float)) else None,
+            })
     moderation = {
         "role_id": str(jail_role) if jail_role not in (None, "") else None,
-        "jailed_count": len(jailed) if isinstance(jailed, (dict, list)) else 0,
+        "lock_channel": str(jail_config.get("channel")) if jail_config.get("channel") not in (None, "") else None,
+        "jailed_count": len(jailed_out),
+        "jailed": jailed_out,
     }
 
     rr_raw = load(RR_FILE).get(gid, {}) or {}
@@ -278,6 +294,14 @@ def save_moderation(guild: discord.Guild, data) -> None:
             config["role"] = int(raw)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Invalid jail role id.")
+    lock_channel = data.get("lock_channel")
+    if lock_channel in (None, "", "null"):
+        config.pop("channel", None)
+    else:
+        try:
+            config["channel"] = int(lock_channel)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Invalid jail lock channel id.")
     save("jail.json", jail)
 
 
@@ -773,3 +797,76 @@ def install(ws_app, auth=None) -> None:
             mr._mass_ops.pop(guild.id, None)
             raise HTTPException(status_code=503, detail="Bot is still starting up.")
         return {"ok": True, "total": len(targets)}
+
+    # -------------------------------------------------------------- jail lockdown
+    @ws_app.post("/api/guilds/{guild_id}/jail-lock")
+    async def api_start_jail_lock(
+        guild_id: int,
+        payload: dict,
+        x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
+    ):
+        session = auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _user_id(session, payload.get("user_id")))
+        cog = bot.get_cog("Moderation")
+        if cog is None:
+            raise HTTPException(status_code=503, detail="Moderation module is still starting up.")
+        jail = load("jail.json").get(str(guild.id), {}) or {}
+        config = jail.get("config") or {}
+        role = guild.get_role(int(config.get("role") or 0))
+        if role is None:
+            raise HTTPException(status_code=400, detail="Set a jail role first.")
+        try:
+            channel = guild.get_channel(int(payload.get("channel_id") or 0))
+        except (TypeError, ValueError):
+            channel = None
+        if channel is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
+            raise HTTPException(status_code=400, detail="Choose a valid jail log channel.")
+
+        state = JAIL_LOCK_STATES.setdefault(str(guild.id), {})
+        if state.get("running"):
+            raise HTTPException(status_code=409, detail="A jail lockdown is already running in this server.")
+        state.update({
+            "running": True,
+            "processed": 0,
+            "total": 0,
+            "locked": 0,
+            "report": "",
+        })
+
+        async def progress(processed: int, total: int, locked: int):
+            state.update({"processed": processed, "total": total, "locked": locked})
+
+        async def run():
+            try:
+                report = await cog._jail_lock_report(guild, role, channel, progress)
+                state.update({"running": False, "report": report})
+            except asyncio.CancelledError:
+                state.update({"running": False, "report": "Jail lockdown was cancelled."})
+            except Exception as exc:
+                state.update({"running": False, "report": f"Jail lockdown failed: {exc}"})
+
+        loop = getattr(bot, "loop", None)
+        if loop is None or (hasattr(loop, "is_running") and not loop.is_running()):
+            state.update({"running": False, "report": "Bot is still starting up."})
+            raise HTTPException(status_code=503, detail="Bot is still starting up.")
+        asyncio.run_coroutine_threadsafe(run(), loop)
+        return {"ok": True, "running": True}
+
+    @ws_app.get("/api/guilds/{guild_id}/jail-lock/status")
+    async def api_jail_lock_status(
+        guild_id: int,
+        user_id: int = Query(default=None),
+        x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
+    ):
+        session = auth(x_api_secret, authorization)
+        _bot, _guild = _managed_guild(guild_id, _user_id(session, user_id))
+        state = JAIL_LOCK_STATES.get(str(guild_id), {})
+        return {
+            "running": bool(state.get("running")),
+            "processed": int(state.get("processed") or 0),
+            "total": int(state.get("total") or 0),
+            "locked": int(state.get("locked") or 0),
+            "report": str(state.get("report") or ""),
+        }

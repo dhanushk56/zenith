@@ -29,9 +29,31 @@
     return isNaN(date.getTime()) ? String(value) : date.toLocaleString();
   }
 
+  function moreDuration(seconds) {
+    const value = Math.max(0, Number(seconds) || 0);
+    if (value >= 86400) return Math.floor(value / 86400) + "d";
+    if (value >= 3600) return Math.floor(value / 3600) + "h";
+    if (value >= 60) return Math.floor(value / 60) + "m";
+    return value + "s";
+  }
+
   /* ------------------------------------------------------------- moderation */
   function tabModeration(settings) {
     const moderation = asObject(settings.moderation);
+    const jailed = asArray(moderation.jailed);
+    const jailRows = jailed.length
+      ? jailed.map((entry) => {
+          const name = entry.name || "Member " + entry.id;
+          const duration = entry.auto_unjail_at
+            ? moreDuration(Math.max(0, Number(entry.auto_unjail_at) - Math.floor(Date.now() / 1000))) + " left"
+            : "Permanent";
+          return (
+            '<div class="switch-row"><div>' +
+              `<strong>${esc(name)}</strong><small>User ID ${esc(entry.id)} · ${esc(duration)}</small>` +
+            "</div></div>"
+          );
+        }).join("")
+      : '<p class="dash-empty">No members are currently jailed.</p>';
     return (
       `<div class="panel-card"><h3>${icon("gavel")} Moderation</h3>` +
         '<p class="pc-sub">Warns, timeouts, kicks, bans and jail run from Discord. Choose where moderation actions are logged and which role marks a jailed member.</p>' +
@@ -40,7 +62,15 @@
           roleSelect("md_jail_role", "Jail role", moderation.role_id, settings, { hint: "Members jailed in Discord get this role." }) +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("lock")} Jail</h3>` +
-        `<p class="pc-sub">Currently jailed members: <strong>${esc(formatNumber(moderation.jailed_count || 0))}</strong>. Use <code>/jail</code> and <code>/unjail</code> in Discord to change a member's jail state.</p>` +
+        `<p class="pc-sub">Currently jailed members: <strong>${esc(formatNumber(jailed.length))}</strong>. Use <code>/mod jail</code> and <code>/mod unjail</code> in Discord to change member jail state.</p>` +
+        '<div class="switch-list">' + jailRows + "</div>" +
+        '<div class="form-grid" style="margin-top:14px">' +
+          channelSelect("md_jail_channel", "Jail lock channel", moderation.lock_channel, settings, "The only channel jailed members can view after lockdown.") +
+        "</div>" +
+        '<div class="card-actions">' +
+          `<button type="button" class="btn btn-primary btn-sm" data-action="jail-lock">${icon("lock")} Start jail lockdown</button>` +
+        "</div>" +
+        '<div id="jailLockProgress" class="progress-card" hidden></div>' +
       "</div>" +
       saveActions("Save moderation settings")
     );
@@ -49,7 +79,10 @@
   builders.moderation = function () {
     return {
       mod_log_channel: nullableValue(valueOf("md_log")),
-      moderation: { role_id: nullableValue(valueOf("md_jail_role")) },
+      moderation: {
+        role_id: nullableValue(valueOf("md_jail_role")),
+        lock_channel: nullableValue(valueOf("md_jail_channel")),
+      },
     };
   };
 
@@ -251,69 +284,6 @@
       .map(([value, label]) => `<option value="${esc(value)}"${value === current ? " selected" : ""}>${esc(label)}</option>`)
       .join("");
     if (!options.some(([value]) => value === current)) types.value = options[0][0];
-  }
-
-  /* ------------------------------------------------------------------- fun */
-  function tabFun(settings) {
-    const commands = [
-      ["8ball", "Ask a yes/no question"],
-      ["coinflip", "Flip a coin"],
-      ["dice", "Roll dice, for example 2d6"],
-      ["rps", "Play Rock Paper Scissors"],
-      ["choose", "Pick an option from a list"],
-      ["reverse", "Reverse text"],
-      ["mock", "SpOnGeBoB mock text"],
-      ["emojify", "Convert text to emoji letters"],
-      ["rate", "Rate something out of 10"],
-      ["fact", "Get a random fact"],
-      ["roast", "Roast a member"],
-      ["compliment", "Compliment a member"],
-      ["ship", "Check member compatibility"],
-      ["trivia", "Answer a trivia question"],
-    ];
-    return (
-      `<div class="panel-card"><h3>${icon("sparkle")} Fun commands</h3>` +
-        '<p class="pc-sub">These commands do not require server configuration. Run them with slash commands or prefix commands in Discord.</p>' +
-        '<div class="switch-list">' +
-          commands.map(([command, description]) =>
-            `<div class="switch-row"><div><strong>/${esc(command)}</strong><small>${esc(description)}</small></div></div>`
-          ).join("") +
-        "</div></div>"
-    );
-  }
-
-  /* ------------------------------------------------------------------ games */
-  function tabGames(settings) {
-    const games = [
-      ["chess", "Timed chess match"],
-      ["checkers", "Two-player checkers"],
-      ["play2048", "Single-player 2048"],
-      ["ludo", "Ludo for 2-4 players"],
-      ["tictactoe", "Tic-Tac-Toe against a player or the bot"],
-      ["unscramble", "Unscramble a word for coins"],
-    ];
-    return (
-      `<div class="panel-card"><h3>${icon("gamepad")} Games</h3>` +
-        '<p class="pc-sub">Open a game directly from Discord with the slash commands below. Active chess and player-match data stays in the bot.</p>' +
-        '<div class="switch-list">' +
-          games.map(([command, description]) =>
-            `<div class="switch-row"><div><strong>/${esc(command)}</strong><small>${esc(description)}</small></div></div>`
-          ).join("") +
-        "</div></div>"
-    );
-  }
-
-  /* -------------------------------------------------------------------- afk */
-  function tabAfk(settings) {
-    return (
-      `<div class="panel-card"><h3>${icon("clock")} AFK</h3>` +
-        '<p class="pc-sub">Members set an AFK message with <code>/afk</code>. The bot clears AFK when they speak and shows a notice when they are mentioned.</p>' +
-        '<div class="switch-list">' +
-          '<div class="switch-row"><div><strong>/afk set</strong><small>Set an AFK status and optional reason</small></div></div>' +
-          '<div class="switch-row"><div><strong>/afk clear</strong><small>Clear your AFK status</small></div></div>' +
-          '<div class="switch-row"><div><strong>/afk status</strong><small>Check the current AFK status</small></div></div>' +
-        "</div></div>"
-    );
   }
 
   /* ---------------------------------------------------------------- economy */
