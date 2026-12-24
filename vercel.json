@@ -21,8 +21,8 @@
       "destination": "/api/bot?path=:path*"
     },
     {
-      "source": "/auth/discord/callback",
-      "destination": "/api/bot?path=auth/discord/callback"
+      "source": "/auth/:path*",
+      "destination": "/api/bot?path=auth/:path*"
     },
     {
       "source": "/:path((?!api/|assets/|robots\\.txt|sitemap\\.xml).*)",

@@ -1,15 +1,16 @@
 /* Vercel function: forwards dashboard API and OAuth calls to the bot.
    Set ZENITH_API_BASE in Vercel (for example http://23.134.124.183:19135).
    The browser only talks to this site over HTTPS, so the bot can stay on plain HTTP.
-   Paths: /api/auth/* -> bot /auth/*, /auth/discord/callback -> bot /auth/discord/callback,
+   Paths: /api/auth/* -> bot /auth/*, /auth/* -> bot /auth/*,
    other /api/* -> bot /api/*. The public host and HTTPS scheme are forwarded so OAuth
    redirect_uri values point at this site, not at the bot's private address.
-   vercel.json sends every /api/* request and the OAuth callback to this function. */
+   vercel.json sends every /api/* request and /auth/* request to this function. */
 
 const http = require("http");
 const https = require("https");
 
 const PREFIXES = ["/api/", "/auth/"];
+const HOST_PATTERN = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:]+\])(?::\d{1,5})?$/i;
 
 function apiBase() {
   return String(process.env.ZENITH_API_BASE || "").trim().replace(/\/+$/, "");
@@ -66,28 +67,6 @@ module.exports = async function handler(req, res) {
   let incoming;
   try { incoming = new URL(req.url || "/", "http://site.local"); } catch { return sendJson(res, 400, "Bad request."); }
 
-  if (incoming.searchParams.get("__echo") === "1") {
-    const pubHost = firstHeader(req.headers["x-forwarded-host"]) || firstHeader(req.headers.host);
-    const pubProto = firstHeader(req.headers["x-forwarded-proto"]) || "https";
-    try {
-      const raw = await new Promise((resolve, reject) => {
-        const probe = https.request("https://postman-echo.com/get", { method: "GET", headers: { host: pubHost, "x-forwarded-host": pubHost, "x-forwarded-proto": pubProto, "x-test": "probe" } }, (resp) => {
-          const chunks = [];
-          resp.on("data", (chunk) => chunks.push(chunk));
-          resp.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-        });
-        probe.on("error", reject);
-        probe.setTimeout(6000, () => probe.destroy(new Error("timeout")));
-        probe.end();
-      });
-      res.statusCode = 200;
-      res.setHeader("Content-Type", "application/json; charset=utf-8");
-      return res.end(raw);
-    } catch {
-      return sendJson(res, 502, "Echo failed.");
-    }
-  }
-
   // vercel.json rewrites /api/* here as /api/bot?path=<rest>. Rebuild the original path
   // from that (and drop the helper parameter before calling the bot).
   let path = incoming.pathname;
@@ -96,11 +75,17 @@ module.exports = async function handler(req, res) {
     incoming.searchParams.delete("path");
   }
   if (path.startsWith("/api/auth/")) path = path.slice(4);
-  if (!PREFIXES.some((p) => path.startsWith(p))) return sendJson(res, 404, "Not found.");
 
   let target;
   try { target = new URL(path + incoming.search, baseUrl); } catch { return sendJson(res, 400, "Bad request."); }
-  if (target.origin !== baseUrl.origin) return sendJson(res, 400, "Bad request.");
+  if (target.origin !== baseUrl.origin) return sendJson(res, 404, "Not found.");
+
+  // Check the normalized path after URL resolution, so /api/../openapi.json and
+  // encoded variants cannot leave the allowed /api/ and /auth/ areas.
+  let targetPath;
+  try { targetPath = decodeURIComponent(target.pathname); } catch { return sendJson(res, 400, "Bad request."); }
+  if (targetPath.includes("\\") || targetPath.split("/").includes("..")) return sendJson(res, 404, "Not found.");
+  if (!PREFIXES.some((p) => targetPath.startsWith(p))) return sendJson(res, 404, "Not found.");
 
   const method = String(req.method || "GET").toUpperCase();
   const headers = {};
@@ -112,24 +97,21 @@ module.exports = async function handler(req, res) {
     headers["content-type"] = /^text\/plain\b/i.test(type) ? "application/json" : type;
   }
   if (req.headers.accept) headers.accept = req.headers.accept;
-  for (const name of ["origin", "referer", "forwarded"]) {
-    if (req.headers[name]) headers[name] = req.headers[name];
-  }
+  if (req.headers.origin) headers.origin = req.headers.origin;
+  if (req.headers.referer) headers.referer = req.headers.referer;
 
   // Tell the bot which public site the visitor used. Node fetch ignores a Host
   // header, so use http.request below to set both Host and the forwarded headers.
-  const publicHost = firstHeader(req.headers["x-forwarded-host"]) || firstHeader(req.headers.host);
-  const publicProto = firstHeader(req.headers["x-forwarded-proto"]) || "https";
+  let publicHost = firstHeader(req.headers["x-forwarded-host"]) || firstHeader(req.headers.host);
+  if (!HOST_PATTERN.test(publicHost)) publicHost = firstHeader(req.headers.host);
+  if (!HOST_PATTERN.test(publicHost)) publicHost = "";
+  const forwardedProto = firstHeader(req.headers["x-forwarded-proto"]).toLowerCase();
+  const publicProto = forwardedProto === "http" || forwardedProto === "https" ? forwardedProto : "https";
   if (publicHost) {
     headers.host = publicHost;
     headers["x-forwarded-host"] = publicHost;
-    headers["x-original-host"] = publicHost;
-    headers["x-forwarded-server"] = publicHost;
-    headers["x-public-url"] = publicProto + "://" + publicHost;
   }
   headers["x-forwarded-proto"] = publicProto;
-  headers["x-forwarded-scheme"] = publicProto;
-  headers["x-forwarded-port"] = publicProto === "https" ? "443" : "80";
   headers["accept-encoding"] = "identity";
 
   let body;
@@ -151,7 +133,6 @@ module.exports = async function handler(req, res) {
   const location = upstream.headers.location;
   if (location) out.location = Array.isArray(location) ? location[0] : location;
   out["cache-control"] = "no-store";
-  out["x-zenith-probe"] = (publicHost || "none") + "|" + publicProto;
 
   res.writeHead(upstream.status, out);
   res.end(method === "HEAD" ? undefined : upstream.payload);
