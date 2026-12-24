@@ -50,6 +50,7 @@
   function switchTab(tab) {
     if (!TABS.some((item) => item.id === tab)) tab = "overview";
     state.tab = tab;
+    if (typeof scheduleMassPoll === "function") scheduleMassPoll();
     if (!el.tabs || !el.panels) return;
     $$(".dash-tab", el.tabs).forEach((button) => {
       const active = button.dataset.tab === tab;
@@ -71,7 +72,8 @@
   }
 
   function panelShell(tabId, body) {
-    const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : "settings";
+    const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "no-prefix"];
+    const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : tabId === "mass-roles" ? "mass-roles" : viewOnly.indexOf(tabId) !== -1 ? "none" : "settings";
     return (
       `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
       body +
@@ -101,6 +103,17 @@
       giveaways: tabGiveaways,
       embed: tabEmbed,
       utilities: tabUtilities,
+      moderation: tabModeration,
+      reports: tabReports,
+      "reaction-roles": tabReactionRoles,
+      "invite-tracking": tabInviteTracking,
+      notifications: tabNotifications,
+      economy: tabEconomy,
+      rules: tabRules,
+      "extra-owners": tabExtraOwners,
+      premium: tabPremium,
+      "no-prefix": tabNoPrefix,
+      "mass-roles": tabMassRoles,
     };
     el.panels.innerHTML = TABS.map((tab) => {
       const render = renderers[tab.id];
