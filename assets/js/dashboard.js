@@ -271,7 +271,21 @@
 
   function errorDetail(data, fallback) {
     if (!data) return fallback;
-    return data.detail || data.error || data.message || fallback;
+    const toMessage = (value) => {
+      if (typeof value === "string") return value.trim();
+      if (typeof value === "number" || typeof value === "boolean") return String(value);
+      if (Array.isArray(value)) {
+        return value.map((item) => toMessage(item)).filter(Boolean).join("; ");
+      }
+      if (value && typeof value === "object") {
+        const nested = value.detail || value.error || value.message || value.msg;
+        if (nested != null) return toMessage(nested);
+        if (!Object.keys(value).length) return "";
+        return JSON.stringify(value);
+      }
+      return "";
+    };
+    return toMessage(data.detail || data.error || data.message) || fallback;
   }
 
   async function readError(res, fallback) {
