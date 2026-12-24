@@ -66,6 +66,27 @@ module.exports = async function handler(req, res) {
   let incoming;
   try { incoming = new URL(req.url || "/", "http://site.local"); } catch { return sendJson(res, 400, "Bad request."); }
 
+  if (incoming.searchParams.get("__echo") === "1") {
+    const pubHost = firstHeader(req.headers["x-forwarded-host"]) || firstHeader(req.headers.host);
+    const pubProto = firstHeader(req.headers["x-forwarded-proto"]) || "https";
+    try {
+      const raw = await new Promise((resolve, reject) => {
+        const probe = https.request("https://httpbin.org/headers", { method: "GET", headers: { host: pubHost, "x-forwarded-host": pubHost, "x-forwarded-proto": pubProto, "x-test": "probe" } }, (resp) => {
+          const chunks = [];
+          resp.on("data", (chunk) => chunks.push(chunk));
+          resp.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+        });
+        probe.on("error", reject);
+        probe.end();
+      });
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      return res.end(raw);
+    } catch {
+      return sendJson(res, 502, "Echo failed.");
+    }
+  }
+
   // vercel.json rewrites /api/* here as /api/bot?path=<rest>. Rebuild the original path
   // from that (and drop the helper parameter before calling the bot).
   let path = incoming.pathname;
@@ -90,6 +111,9 @@ module.exports = async function handler(req, res) {
     headers["content-type"] = /^text\/plain\b/i.test(type) ? "application/json" : type;
   }
   if (req.headers.accept) headers.accept = req.headers.accept;
+  for (const name of ["origin", "referer", "forwarded"]) {
+    if (req.headers[name]) headers[name] = req.headers[name];
+  }
 
   // Tell the bot which public site the visitor used. Node fetch ignores a Host
   // header, so use http.request below to set both Host and the forwarded headers.
