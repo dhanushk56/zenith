@@ -293,6 +293,7 @@
     try { message = errorDetail(await res.json(), fallback); } catch (_) {}
     const error = new Error(message);
     error.status = res.status;
+    error.sessionExpired = res.status === 401 && /^your login expired\b/i.test(message.trim());
     return error;
   }
 
@@ -437,7 +438,7 @@
       await loadGuilds();
     } catch (error) {
       showConnect();
-      if (error && error.status === 401) {
+      if (error && error.sessionExpired) {
         failSession("Your Discord login expired. Sign in again.");
       } else {
         setConnectError((error && error.message) || "Could not load your servers.");
@@ -583,7 +584,7 @@
         state.cache[guildId] = settings;
       } catch (error) {
         if (requestId !== state.requestSeq || state.current !== guildId) return;
-        if (error && error.status === 401) {
+        if (error && error.sessionExpired) {
           failSession("Your Discord login expired. Sign in again.");
           return;
         }
@@ -609,7 +610,7 @@
       repairChannelIds(guildId);
       toast("Server settings reloaded.", "ok");
     } catch (error) {
-      if (error && error.status === 401) {
+      if (error && error.sessionExpired) {
         failSession("Your Discord login expired. Sign in again.");
       } else {
         toast((error && error.message) || "Could not reload the server.", "err");
@@ -662,7 +663,7 @@
       renderWorkspace();
       toast("Settings saved to the bot.", "ok");
     } catch (error) {
-      if (error && error.status === 401) {
+      if (error && error.sessionExpired) {
         failSession("Your Discord login expired. Sign in again.");
       } else {
         toast((error && error.message) || "Could not save settings.", "err");

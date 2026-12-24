@@ -264,8 +264,13 @@
       // api/bot.js changes this header to application/json before calling the bot.
       headers.set("Content-Type", "text/plain;charset=UTF-8");
     }
-    return fetch(apiBase() + path, Object.assign({ cache: "no-store" }, options, { headers })).then((res) => {
-      if (res.status === 401 && state.token) clearSession();
+    return fetch(apiBase() + path, Object.assign({ cache: "no-store" }, options, { headers })).then(async (res) => {
+      if (res.status === 401 && state.token) {
+        let data = null;
+        try { data = await res.clone().json(); } catch (_) {}
+        const detail = data && (data.detail || data.error || data.message);
+        if (typeof detail === "string" && /^your login expired\b/i.test(detail.trim())) clearSession();
+      }
       return res;
     });
   }

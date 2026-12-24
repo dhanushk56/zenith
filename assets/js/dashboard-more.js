@@ -468,7 +468,7 @@
       state.cache[guildId] = settings;
       renderWorkspace();
     } catch (error) {
-      if (error && error.status === 401) failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) failSession("Your Discord login expired. Sign in again.");
     }
   }
 
@@ -482,7 +482,7 @@
       renderWorkspace();
       if (message) toast(message, "ok");
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast((error && error.message) || "Could not reload the server.", "err");
     }
   }
@@ -494,7 +494,7 @@
       const data = await promise;
       await refreshExtraSettings(typeof okMessage === "function" ? okMessage(data) : okMessage);
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast((error && error.message) || "The action failed.", "err");
       if (button && button.isConnected) button.disabled = false;
       if (button && button.isConnected) button.innerHTML = original;

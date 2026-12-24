@@ -49,7 +49,7 @@
       if (state.current !== guildId) return;
       state.giveaways[guildId] = { loading: false, items: normalizeGiveaways(data), error: "" };
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       if (state.current !== guildId) return;
       const message = botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not load giveaways.");
       state.giveaways[guildId] = { loading: false, items: [], error: message };
@@ -100,7 +100,7 @@
       renderWorkspace();
       if (state.tab === "giveaways") loadGiveaways();
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast(botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not start the giveaway."), "err");
     } finally {
       if (button.isConnected) {
@@ -122,7 +122,7 @@
       state.giveaways[state.current] = null;
       await loadGiveaways();
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast(botErrorMessage(error, GIVEAWAY_BOT_HINT, "Could not update the giveaway."), "err");
     } finally {
       if (button.isConnected) {
@@ -190,7 +190,7 @@
       await apiJson(guildPath("/embed"), { method: "POST", body: payload });
       toast("Embed sent with Zenith.", "ok");
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast(botErrorMessage(error, EMBED_BOT_HINT, "Could not send the embed."), "err");
     } finally {
       if (button.isConnected) {
@@ -245,7 +245,7 @@
         renderWorkspace();
         toast("Application form deleted.", "ok");
       } catch (error) {
-        if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+        if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
         setAppsError((error && error.message) || "Could not delete the form.");
         if (button.isConnected) button.disabled = false;
       }
@@ -263,7 +263,7 @@
         renderWorkspace();
         toast(next ? "Application form is open." : "Application form is closed.", "ok");
       } catch (error) {
-        if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+        if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
         setAppsError((error && error.message) || "Could not update the form.");
         if (button.isConnected) button.disabled = false;
       }
@@ -291,7 +291,7 @@
         renderWorkspace();
         toast("Application form saved.", "ok");
       } catch (error) {
-        if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+        if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
         setAppsError((error && error.message) || "Could not save the form.");
         if (button.isConnected) button.disabled = false;
       }
@@ -318,7 +318,7 @@
       renderWorkspace();
       toast("Application form created.", "ok");
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       if (error && error.status === 409) {
         toast("A form with this name already exists.", "err");
       } else {
@@ -364,7 +364,7 @@
         if (!status.running) break;
       }
     } catch (error) {
-      if (error && error.status === 401) return failSession("Your Discord login expired. Sign in again.");
+      if (error && error.sessionExpired) return failSession("Your Discord login expired. Sign in again.");
       toast((error && error.message) || "Could not start jail lockdown.", "err");
     } finally {
       if (button.isConnected) {
