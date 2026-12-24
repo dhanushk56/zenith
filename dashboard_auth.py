@@ -21,9 +21,9 @@ reviews that belong to them.
 
 Settings (config.py):
     DISCORD_CLIENT_SECRET     the OAuth2 client secret of the bot's Discord application
-    DASHBOARD_ALLOWED_ORIGINS ["https://your-site.vercel.app"]  (sites allowed to log in)
+    DASHBOARD_ALLOWED_ORIGINS ["https://zenithbotdash.vercel.app"]  (sites allowed to log in)
 Discord developer portal -> OAuth2 -> Redirects, add:
-    https://your-site.vercel.app/api/auth/callback
+    https://zenithbotdash.vercel.app/api/auth/callback
 """
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ from utils.data import load, save
 SESSION_TTL = 7 * 24 * 3600          # a login lasts 7 days
 STATE_TTL = 10 * 60                  # the Discord round trip must finish in 10 minutes
 RETURN_PATH = "/auth"                # the only page a login may return to
+OAUTH_REDIRECT_URI = "https://zenithbotdash.vercel.app/api/auth/callback"
 DISCORD_API = "https://discord.com/api/v10"
 
 # Random per-process value. Only this middleware knows it, so a request carrying it
@@ -547,12 +548,11 @@ def install(ws_app) -> None:
         client_id = _client_id()
         if not secret or not client_id:
             return _fail(target, "not_configured")
-        origin = target[: -len(RETURN_PATH)]
         state = _sign({"k": "state", "rt": target, "n": secrets.token_hex(8), "exp": int(time.time()) + STATE_TTL})
         query = urlencode({
             "client_id": client_id,
             "response_type": "code",
-            "redirect_uri": f"{origin}/api/auth/callback",
+            "redirect_uri": OAUTH_REDIRECT_URI,
             "scope": "identify guilds",
             "state": state,
             # prompt=none skips the Authorize screen, but Discord refuses it when the
@@ -578,7 +578,6 @@ def install(ws_app) -> None:
         if error or not code:
             return _fail(target, "access_denied" if error == "access_denied" else "cancelled")
 
-        origin = target[: -len(RETURN_PATH)]
         access = None
         try:
             timeout = aiohttp.ClientTimeout(total=12)
@@ -588,7 +587,7 @@ def install(ws_app) -> None:
                     "client_secret": getattr(Config, "DISCORD_CLIENT_SECRET", ""),
                     "grant_type": "authorization_code",
                     "code": code,
-                    "redirect_uri": f"{origin}/api/auth/callback",
+                    "redirect_uri": OAUTH_REDIRECT_URI,
                 }) as res:
                     if res.status != 200:
                         return _fail(target, "token_failed")
