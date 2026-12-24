@@ -2,6 +2,8 @@
    Set ZENITH_API_BASE in Vercel (for example http://23.134.124.183:19135).
    The browser only talks to this site over HTTPS, so the bot can stay on plain HTTP.
    Paths: /api/auth/* -> bot /auth/*, other /api/* -> bot /api/*.
+   The public /api/auth/callback path also works when the bot exposes its
+   callback as /auth/discord/callback instead of /auth/callback.
    The public host and HTTPS scheme are forwarded so an OAuth handler can build
    redirect_uri values on this site instead of the bot's private address.
    vercel.json sends every /api/* request and the Discord callback to this function. */
@@ -121,6 +123,12 @@ module.exports = async function handler(req, res) {
   let upstream;
   try {
     upstream = await upstreamRequest(target, method, headers, body);
+    // Some bot builds moved the callback to /auth/discord/callback. Keep the
+    // public /api/auth/callback URL working with either bot route.
+    if (upstream.status === 404 && method === "GET" && targetPath === "/auth/callback") {
+      const fallback = new URL("/auth/discord/callback" + incoming.search, baseUrl);
+      upstream = await upstreamRequest(fallback, method, headers, body);
+    }
   } catch {
     return sendJson(res, 502, "The bot is offline or cannot be reached. Try again soon.");
   }
