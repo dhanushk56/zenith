@@ -217,6 +217,7 @@
         welcome_embed_footer: valueOf("w_footer").trim() || null,
         welcome_outside_content: valueOf("w_outside") || null,
         welcome_dm: valueOf("w_welcome_dm").trim() || null,
+        welcome_ignore_bots: checked("w_ignore_bots"),
         goodbye_embed_description: valueOf("w_gb_desc").trim() || null,
         goodbye_embed_footer: valueOf("w_gb_footer").trim() || null,
         goodbye_outside_content: valueOf("w_gb_outside") || null,

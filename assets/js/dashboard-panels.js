@@ -268,6 +268,9 @@
               rows: 2,
               hint: "Leave empty to turn welcome DMs off.",
             }) +
+            '<div class="switch-list span-2">' +
+              switchRow("w_ignore_bots", "Ignore bots", "Do not send the welcome message when a bot joins the server.", !!settings.welcome_ignore_bots) +
+            "</div>" +
           "</div>" +
           `<div class="preview-col"><span class="preview-label">Live preview</span><div class="dc-preview" id="wPreviewWelcome"></div></div>` +
         "</div></div>" +
