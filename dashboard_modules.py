@@ -1,25 +1,17 @@
 """Dashboard API routes for the extra bot modules.
 
-Copy this file to utils/dashboard_modules.py in the bot folder.
-
-With utils/dashboard_auth.py (the dashboard_auth.install(ws_app) setup), add:
-    from utils import dashboard_modules
-    dashboard_modules.install(ws_app)
-
-With a custom auth function, add:
+main.py wires this in with:
     dashboard_modules.install(ws_app, _require_secret)
-The function is called as auth(x_api_secret, authorization) and returns the
-Discord login session dict, or None for the legacy secret login.
 
-Also in main.py:
-  GET  /api/guilds/{id}/settings: combined.update(dashboard_modules.settings_data(bot, guild))
-  POST /api/guilds/{id}/settings: when "moderation" is in the payload, call
-       dashboard_modules.save_moderation(guild, payload["moderation"])
+GET /api/guilds/{id}/settings also merges in settings_data(bot, guild),
+and POST /api/guilds/{id}/settings calls save_moderation() for the
+"moderation" key.
 """
 from __future__ import annotations
 
 import asyncio
-import secrets
+import base64
+import binascii
 import time
 
 import discord
@@ -29,13 +21,21 @@ from config import Config
 from utils import noprefix as noprefix_utils
 from utils import premium as premium_utils
 from utils.data import load, save
-from utils.extra_owner import add_extra_owner, get_extra_owners, remove_extra_owner
+from utils.extra_owner import REAL_OWNER_ONLY_MESSAGE, add_extra_owner, get_extra_owners, remove_extra_owner
 
 RR_FILE = "reaction_roles.json"
+PROFILE_FILE = "dashboard_bot_profile.json"   # what the dashboard last set: {guild_id: {"bio": str, "banner": bool}}
+PROFILE_IMAGE_TYPES = {
+    b"\x89PNG\r\n\x1a\n": "image/png",
+    b"\xff\xd8\xff": "image/jpeg",
+    b"GIF87a": "image/gif",
+    b"GIF89a": "image/gif",
+}
+PROFILE_MAX_IMAGE_BYTES = 8 * 1024 * 1024
+PROFILE_BIO_MAX = 190
 NOTIFY_FILES = {"youtube": "youtube.json", "twitch": "twitch.json", "kick": "kick.json"}
 RR_BUTTON_STYLES = ("primary", "secondary", "success", "danger")
 RR_MAX_BUTTONS = 25
-JAIL_LOCK_STATES = {}
 
 
 def _member_name(guild: discord.Guild, raw_id) -> str | None:
@@ -48,22 +48,6 @@ def _member_name(guild: discord.Guild, raw_id) -> str | None:
     return getattr(member, "display_name", None) or getattr(member, "name", None)
 
 
-def _legacy_types(platform: str, sub: dict) -> dict:
-    """Old subscriptions store one channel and filter list for every type."""
-    try:
-        from cogs.youtube import PLATFORMS
-        names = PLATFORMS.get(platform, {}).get("types") or ()
-    except Exception:
-        names = {"youtube": ("short", "video", "live")}.get(platform, ("live", "offline"))
-    channel = sub.get("discord_channel")
-    base = {
-        "channels": [str(channel)] if channel not in (None, "") else [],
-        "message": str(sub.get("custom_message") or ""),
-        "filters": [str(f) for f in (sub.get("filters") or [])],
-    }
-    return {name: dict(base) for name in names}
-
-
 def _notifications(guild_id: int) -> dict:
     result = {}
     for platform, filename in NOTIFY_FILES.items():
@@ -72,10 +56,8 @@ def _notifications(guild_id: int) -> dict:
         for account_id, sub in subs.items():
             if not isinstance(sub, dict):
                 continue
-            raw_types = sub.get("types")
-            cfg_map = raw_types if isinstance(raw_types, dict) else _legacy_types(platform, sub)
             types_out = []
-            for vtype, cfg in cfg_map.items():
+            for vtype, cfg in (sub.get("types") or {}).items():
                 if not isinstance(cfg, dict):
                     continue
                 types_out.append({
@@ -86,7 +68,7 @@ def _notifications(guild_id: int) -> dict:
                 })
             out.append({
                 "account_id": str(account_id),
-                "name": str(sub.get("name") or sub.get("yt_channel_name") or sub.get("yt_channel_id") or account_id),
+                "name": str(sub.get("name") or account_id),
                 "types": types_out,
             })
         out.sort(key=lambda item: item["name"].lower())
@@ -94,31 +76,19 @@ def _notifications(guild_id: int) -> dict:
     return result
 
 
-def settings_data(bot, guild: discord.Guild) -> dict:
-    """Extra data merged into GET /api/guilds/{id}/settings."""
+def settings_data(bot, guild: discord.Guild, viewer_id=None) -> dict:
+    """Extra data merged into GET /api/guilds/{id}/settings.
+
+    viewer_id is the logged-in Discord user. Extra Owners are only shown to the real
+    server owner, like /extraowner list in the bot."""
     gid = str(guild.id)
 
     jail = load("jail.json").get(gid, {}) or {}
-    jail_config = jail.get("config") or {}
-    jail_role = jail_config.get("role")
+    jail_role = (jail.get("config") or {}).get("role")
     jailed = jail.get("jailed") or {}
-    jailed_out = []
-    if isinstance(jailed, dict):
-        for uid, entry in jailed.items():
-            if isinstance(entry, dict):
-                auto_unjail_at = entry.get("auto_unjail_at")
-            else:
-                auto_unjail_at = None
-            jailed_out.append({
-                "id": str(uid),
-                "name": _member_name(guild, uid) or "Unknown member",
-                "auto_unjail_at": int(auto_unjail_at) if isinstance(auto_unjail_at, (int, float)) else None,
-            })
     moderation = {
         "role_id": str(jail_role) if jail_role not in (None, "") else None,
-        "lock_channel": str(jail_config.get("channel")) if jail_config.get("channel") not in (None, "") else None,
-        "jailed_count": len(jailed_out),
-        "jailed": jailed_out,
+        "jailed_count": len(jailed) if isinstance(jailed, (dict, list)) else 0,
     }
 
     rr_raw = load(RR_FILE).get(gid, {}) or {}
@@ -157,12 +127,9 @@ def settings_data(bot, guild: discord.Guild) -> dict:
     for uid, entry in inv_raw.items():
         if not isinstance(entry, dict):
             continue
-        total = int(entry.get("total") or 0)
-        if total <= 0:
-            continue
         inviters.append({
             "user_id": str(uid), "name": _member_name(guild, uid) or "Unknown member",
-            "total": total, "real": int(entry.get("real") or 0),
+            "total": int(entry.get("total") or 0), "real": int(entry.get("real") or 0),
             "left": int(entry.get("left") or 0), "fake": int(entry.get("fake") or 0),
         })
     inviters.sort(key=lambda item: (-item["total"], -item["real"], item["name"].lower()))
@@ -170,12 +137,9 @@ def settings_data(bot, guild: discord.Guild) -> dict:
     for uid, entry in msg_raw.items():
         if not isinstance(entry, dict):
             continue
-        total = int(entry.get("total") or 0)
-        if total <= 0:
-            continue
         message_stats.append({
             "user_id": str(uid), "name": _member_name(guild, uid) or "Unknown member",
-            "total": total, "today": int(entry.get("today") or 0),
+            "total": int(entry.get("total") or 0), "today": int(entry.get("today") or 0),
             "week": int(entry.get("week") or 0),
         })
     message_stats.sort(key=lambda item: (-item["total"], item["name"].lower()))
@@ -224,10 +188,27 @@ def settings_data(bot, guild: discord.Guild) -> dict:
             "posted": len(panel.get("posted") or []),
         }
 
+    try:
+        is_real_owner = viewer_id is not None and int(viewer_id) == guild.owner_id
+    except (TypeError, ValueError):
+        is_real_owner = False
     extra_owners = [
         {"id": str(uid), "name": _member_name(guild, uid) or "Unknown member"}
         for uid in get_extra_owners(guild.id)
-    ]
+    ] if is_real_owner else []
+    real_owner = {"id": str(guild.owner_id), "name": _member_name(guild, guild.owner_id) or "Server owner"}
+
+    stored_profile = (load(PROFILE_FILE).get(str(guild.id)) or {})
+    me = getattr(guild, "me", None)
+    guild_avatar = getattr(me, "guild_avatar", None) if me else None
+    custom_profile = {
+        "allowed": bool(premium_utils.get_limit(guild.id, "custom_profile")),
+        "avatar_url": guild_avatar.url if guild_avatar else None,
+        "has_avatar": bool(guild_avatar),
+        "has_banner": bool(stored_profile.get("banner")),
+        "bio": str(stored_profile.get("bio") or ""),
+        "bio_max": PROFILE_BIO_MAX,
+    }
 
     info = premium_utils.get_premium_info(guild.id)
     premium = {
@@ -272,6 +253,9 @@ def settings_data(bot, guild: discord.Guild) -> dict:
         "economy": economy,
         "rules": rules,
         "extra_owners": extra_owners,
+        "extra_owners_manage": is_real_owner,
+        "real_owner": real_owner,
+        "custom_profile": custom_profile,
         "premium": premium,
         "noprefix": noprefix,
         "mass_roles": mass_roles,
@@ -294,42 +278,10 @@ def save_moderation(guild: discord.Guild, data) -> None:
             config["role"] = int(raw)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Invalid jail role id.")
-    lock_channel = data.get("lock_channel")
-    if lock_channel in (None, "", "null"):
-        config.pop("channel", None)
-    else:
-        try:
-            config["channel"] = int(lock_channel)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=400, detail="Invalid jail lock channel id.")
     save("jail.json", jail)
 
 
-def install(ws_app, auth=None) -> None:
-    """Add the module API routes.
-
-    Call install(ws_app) when utils/dashboard_auth.py is installed. Its
-    middleware pins user_id and sends the internal x-api-secret header.
-    Call install(ws_app, auth) to pass a custom login check instead.
-    """
-    if auth is None:
-        from utils import dashboard_auth
-
-        def _secret_auth(x_api_secret: str = "", authorization: str = ""):
-            if dashboard_auth.is_internal(x_api_secret):
-                return None
-            expected = getattr(Config, "DASHBOARD_API_SECRET", "")
-            if not expected:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Dashboard API disabled: DASHBOARD_API_SECRET is not set.",
-                )
-            if not x_api_secret or not secrets.compare_digest(x_api_secret, expected):
-                raise HTTPException(status_code=401, detail="Invalid or missing API secret.")
-            return None
-
-        auth = _secret_auth
-
+def install(ws_app, auth) -> None:
     def _user_id(session, raw) -> int:
         if session:
             return int(session["user_id"])
@@ -354,20 +306,9 @@ def install(ws_app, auth=None) -> None:
         return bot, guild
 
     def _has_owner_authority(bot, guild: discord.Guild, user_id: int) -> bool:
-        if user_id == guild.owner_id:
-            return True
-        owners = set()
-        for raw in (getattr(Config, "OWNER_IDS", None) or []):
-            try:
-                owners.add(int(raw))
-            except (TypeError, ValueError):
-                pass
-        for raw in (getattr(bot, "owner_ids", None) or set()):
-            try:
-                owners.add(int(raw))
-            except (TypeError, ValueError):
-                pass
-        return user_id in owners
+        """Same rule as the bot's /extraowner commands: only the real server owner.
+        Bot owners and Extra Owners are deliberately not allowed to change the list."""
+        return user_id == guild.owner_id
 
     def _text_channel(guild: discord.Guild, raw_channel_id):
         try:
@@ -665,13 +606,13 @@ def install(ws_app, auth=None) -> None:
         bot, guild = _managed_guild(guild_id, _user_id(session, payload.get("user_id")))
         actor_id = _user_id(session, payload.get("user_id"))
         if not _has_owner_authority(bot, guild, actor_id):
-            raise HTTPException(status_code=403, detail="Only the server owner or a bot owner can change Extra Owners.")
+            raise HTTPException(status_code=403, detail=REAL_OWNER_ONLY_MESSAGE)
         try:
             target_id = int(payload.get("target_id"))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Enter a valid member ID.")
         if target_id == guild.owner_id:
-            raise HTTPException(status_code=400, detail="The server owner already has full access.")
+            raise HTTPException(status_code=400, detail="That member already owns this server.")
         if guild.get_member(target_id) is None:
             raise HTTPException(status_code=400, detail="That member is not in this server.")
         if not add_extra_owner(guild.id, target_id):
@@ -690,10 +631,77 @@ def install(ws_app, auth=None) -> None:
         bot, guild = _managed_guild(guild_id, _user_id(session, user_id))
         actor_id = _user_id(session, user_id)
         if not _has_owner_authority(bot, guild, actor_id):
-            raise HTTPException(status_code=403, detail="Only the server owner or a bot owner can change Extra Owners.")
+            raise HTTPException(status_code=403, detail=REAL_OWNER_ONLY_MESSAGE)
         if not remove_extra_owner(guild.id, int(target_id)):
             raise HTTPException(status_code=404, detail="That member is not an Extra Owner.")
         return {"ok": True, "extra_owners": [str(uid) for uid in get_extra_owners(guild.id)]}
+
+    # ----------------------------------------------------------- custom bot profile
+    def _profile_image(raw, label: str) -> str:
+        """Checks an uploaded image (data URI) and rebuilds it with the real image type."""
+        if not isinstance(raw, str) or not raw.startswith("data:") or ";base64," not in raw:
+            raise HTTPException(status_code=400, detail=f"The {label} must be an image file.")
+        encoded = raw.split(";base64,", 1)[1]
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(status_code=400, detail=f"The {label} image could not be read.")
+        if len(data) > PROFILE_MAX_IMAGE_BYTES:
+            raise HTTPException(status_code=400, detail=f"The {label} image is too large. The limit is 8 MB.")
+        mime = next((m for magic, m in PROFILE_IMAGE_TYPES.items() if data.startswith(magic)), None)
+        if mime is None and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        if mime is None:
+            raise HTTPException(status_code=400, detail=f"The {label} must be a PNG, JPEG, GIF or WebP image.")
+        return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+
+    @ws_app.post("/api/guilds/{guild_id}/profile")
+    async def api_set_bot_profile(
+        guild_id: int,
+        payload: dict,
+        x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
+    ):
+        """Premium only, like /premium avatar, banner and bio. Send avatar and/or banner as
+        image data URIs, bio as text, null to reset a field, or reset: true for all three."""
+        session = auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _user_id(session, payload.get("user_id")))
+        lock = premium_utils.lock_text(guild.id, "custom_profile", "A custom bot profile")
+        if lock:
+            raise HTTPException(status_code=403, detail=lock)
+
+        body: dict = {}
+        if payload.get("reset") is True:
+            body = {"avatar": None, "banner": None, "bio": None}
+        else:
+            for field, label in (("avatar", "avatar"), ("banner", "banner")):
+                if field in payload:
+                    value = payload[field]
+                    body[field] = None if value in (None, "", "reset") else _profile_image(value, label)
+            if "bio" in payload:
+                bio = payload["bio"]
+                bio = None if bio is None else str(bio).strip()
+                if bio is not None and len(bio) > PROFILE_BIO_MAX:
+                    raise HTTPException(status_code=400, detail=f"The bio can be at most {PROFILE_BIO_MAX} characters.")
+                body["bio"] = bio or None
+        if not body:
+            raise HTTPException(status_code=400, detail="Nothing to change.")
+
+        route = discord.http.Route("PATCH", "/guilds/{guild_id}/members/@me", guild_id=guild.id)
+        try:
+            await _on_bot_loop(bot, bot.http.request(route, json=body))
+        except discord.HTTPException as e:
+            raise HTTPException(status_code=400, detail=f"Discord rejected that: {str(e.text or e)[:160]}")
+
+        state = load(PROFILE_FILE)
+        entry = dict(state.get(str(guild.id)) or {})
+        if "bio" in body:
+            entry["bio"] = body["bio"] or ""
+        if "banner" in body:
+            entry["banner"] = body["banner"] is not None
+        state[str(guild.id)] = entry
+        save(PROFILE_FILE, state)
+        return {"ok": True, "message": "The bot profile for this server was updated. It shows here only, not in other servers."}
 
     # --------------------------------------------------------------- no-prefix
     @ws_app.post("/api/guilds/{guild_id}/noprefix/toggle")
@@ -797,76 +805,3 @@ def install(ws_app, auth=None) -> None:
             mr._mass_ops.pop(guild.id, None)
             raise HTTPException(status_code=503, detail="Bot is still starting up.")
         return {"ok": True, "total": len(targets)}
-
-    # -------------------------------------------------------------- jail lockdown
-    @ws_app.post("/api/guilds/{guild_id}/jail-lock")
-    async def api_start_jail_lock(
-        guild_id: int,
-        payload: dict,
-        x_api_secret: str = Header(default=""),
-        authorization: str = Header(default=""),
-    ):
-        session = auth(x_api_secret, authorization)
-        bot, guild = _managed_guild(guild_id, _user_id(session, payload.get("user_id")))
-        cog = bot.get_cog("Moderation")
-        if cog is None:
-            raise HTTPException(status_code=503, detail="Moderation module is still starting up.")
-        jail = load("jail.json").get(str(guild.id), {}) or {}
-        config = jail.get("config") or {}
-        role = guild.get_role(int(config.get("role") or 0))
-        if role is None:
-            raise HTTPException(status_code=400, detail="Set a jail role first.")
-        try:
-            channel = guild.get_channel(int(payload.get("channel_id") or 0))
-        except (TypeError, ValueError):
-            channel = None
-        if channel is None or not isinstance(channel, (discord.TextChannel, discord.Thread)):
-            raise HTTPException(status_code=400, detail="Choose a valid jail log channel.")
-
-        state = JAIL_LOCK_STATES.setdefault(str(guild.id), {})
-        if state.get("running"):
-            raise HTTPException(status_code=409, detail="A jail lockdown is already running in this server.")
-        state.update({
-            "running": True,
-            "processed": 0,
-            "total": 0,
-            "locked": 0,
-            "report": "",
-        })
-
-        async def progress(processed: int, total: int, locked: int):
-            state.update({"processed": processed, "total": total, "locked": locked})
-
-        async def run():
-            try:
-                report = await cog._jail_lock_report(guild, role, channel, progress)
-                state.update({"running": False, "report": report})
-            except asyncio.CancelledError:
-                state.update({"running": False, "report": "Jail lockdown was cancelled."})
-            except Exception as exc:
-                state.update({"running": False, "report": f"Jail lockdown failed: {exc}"})
-
-        loop = getattr(bot, "loop", None)
-        if loop is None or (hasattr(loop, "is_running") and not loop.is_running()):
-            state.update({"running": False, "report": "Bot is still starting up."})
-            raise HTTPException(status_code=503, detail="Bot is still starting up.")
-        asyncio.run_coroutine_threadsafe(run(), loop)
-        return {"ok": True, "running": True}
-
-    @ws_app.get("/api/guilds/{guild_id}/jail-lock/status")
-    async def api_jail_lock_status(
-        guild_id: int,
-        user_id: int = Query(default=None),
-        x_api_secret: str = Header(default=""),
-        authorization: str = Header(default=""),
-    ):
-        session = auth(x_api_secret, authorization)
-        _bot, _guild = _managed_guild(guild_id, _user_id(session, user_id))
-        state = JAIL_LOCK_STATES.get(str(guild_id), {})
-        return {
-            "running": bool(state.get("running")),
-            "processed": int(state.get("processed") or 0),
-            "total": int(state.get("total") or 0),
-            "locked": int(state.get("locked") or 0),
-            "report": str(state.get("report") or ""),
-        }

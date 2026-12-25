@@ -78,7 +78,7 @@
   }
 
   function panelShell(tabId, body) {
-    const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "no-prefix"];
+    const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "custom-profile", "no-prefix"];
     const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : tabId === "mass-roles" ? "mass-roles" : viewOnly.indexOf(tabId) !== -1 ? "none" : "settings";
     return (
       `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
@@ -118,6 +118,7 @@
       rules: tabRules,
       "extra-owners": tabExtraOwners,
       premium: tabPremium,
+      "custom-profile": tabCustomProfile,
       "no-prefix": tabNoPrefix,
       "mass-roles": tabMassRoles,
     };

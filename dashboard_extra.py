@@ -102,8 +102,23 @@ def _find_giveaway(guild_id: int, giveaway_id: str):
     return data, None, None
 
 
-def install(ws_app) -> None:
+def install(ws_app, auth=None) -> None:
+    """`auth` is main.py's _require_secret(x_api_secret, authorization). It accepts the Discord
+    login session the website sends and returns that session, so the routes below work with
+    the same login as the rest of the dashboard."""
     running: dict[int, asyncio.Task] = {}
+
+    def _auth(x_api_secret: str, authorization: str):
+        if auth is not None:
+            return auth(x_api_secret, authorization)
+        _require_secret(x_api_secret)
+        return None
+
+    def _uid(session, raw):
+        """A logged-in session can only act as its own Discord account."""
+        if session:
+            return int(session["user_id"])
+        return raw
 
     def _managed_guild(guild_id: int, user_id) -> tuple:
         bot = getattr(ws_app.state, "bot", None)
@@ -194,9 +209,10 @@ def install(ws_app) -> None:
         guild_id: int,
         user_id: int = Query(...),
         x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
     ):
-        _require_secret(x_api_secret)
-        _bot, guild = _managed_guild(guild_id, user_id)
+        session = _auth(x_api_secret, authorization)
+        _bot, guild = _managed_guild(guild_id, _uid(session, user_id))
         stored = load(GW_FILE).get(str(guild.id), {})
         raw = stored if isinstance(stored, dict) else {}
         items = []
@@ -214,9 +230,10 @@ def install(ws_app) -> None:
         guild_id: int,
         payload: dict,
         x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
     ):
-        _require_secret(x_api_secret)
-        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        session = _auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _uid(session, payload.get("user_id")))
 
         prize = str(payload.get("prize") or "").strip()
         if not prize:
@@ -284,7 +301,7 @@ def install(ws_app) -> None:
         gw = {
             "prize": prize,
             "winners": winners,
-            "host_id": int(payload.get("user_id")),
+            "host_id": int(_uid(session, payload.get("user_id"))),
             "channel_id": channel.id,
             "ends_at": ends_at.isoformat(),
             "ended": False,
@@ -332,9 +349,10 @@ def install(ws_app) -> None:
         giveaway_id: str,
         payload: dict,
         x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
     ):
-        _require_secret(x_api_secret)
-        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        session = _auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _uid(session, payload.get("user_id")))
         _data, message_id, gw = _find_giveaway(guild.id, giveaway_id)
         if gw is None:
             raise HTTPException(status_code=404, detail="Giveaway not found.")
@@ -375,9 +393,10 @@ def install(ws_app) -> None:
         giveaway_id: str,
         payload: dict,
         x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
     ):
-        _require_secret(x_api_secret)
-        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        session = _auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _uid(session, payload.get("user_id")))
         data, message_id, gw = _find_giveaway(guild.id, giveaway_id)
         if gw is None:
             raise HTTPException(status_code=404, detail="Giveaway not found.")
@@ -427,9 +446,10 @@ def install(ws_app) -> None:
         guild_id: int,
         payload: dict,
         x_api_secret: str = Header(default=""),
+        authorization: str = Header(default=""),
     ):
-        _require_secret(x_api_secret)
-        bot, guild = _managed_guild(guild_id, payload.get("user_id"))
+        session = _auth(x_api_secret, authorization)
+        bot, guild = _managed_guild(guild_id, _uid(session, payload.get("user_id")))
         channel = _text_channel(guild, payload.get("channel_id"))
 
         content = payload.get("content")

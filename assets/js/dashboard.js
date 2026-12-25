@@ -51,6 +51,7 @@
     { id: "rules", label: "Rules", icon: "book" },
     { id: "extra-owners", label: "Extra Owners", icon: "crown" },
     { id: "premium", label: "Premium", icon: "star" },
+    { id: "custom-profile", label: "Custom Profile", icon: "sparkle" },
     { id: "no-prefix", label: "No-Prefix", icon: "terminal" },
     { id: "mass-roles", label: "Mass Roles", icon: "users" },
   ];

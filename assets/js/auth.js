@@ -371,6 +371,8 @@
     const mobile = document.querySelector(".nav-account-mobile");
     if (desktop) desktop.innerHTML = accountDesktopHtml();
     if (mobile) mobile.innerHTML = accountMobileHtml();
+    // On desktop the account dropdown already has Dashboard and Reviews, so the nav hides its own copies.
+    document.documentElement.classList.toggle("is-signed-in", !!state.user);
   }
 
   /* ----------------------------------------------------------- login pages */

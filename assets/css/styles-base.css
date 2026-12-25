@@ -514,6 +514,11 @@ html { color-scheme: dark; }
   .account-btn { padding: 4px; }
 }
 
+@media (min-width: 1201px) {
+  .is-signed-in .nav-links > a[href="/dashboard"],
+  .is-signed-in .nav-links > a[href="/reviews"] { display: none; }
+}
+
 @media (max-width: 1200px) {
   .nav-account-desktop { display: none; }
   .nav-account-mobile { display: block; margin-top: 8px; }

@@ -340,24 +340,124 @@
 
   /* ---------------------------------------------------------- extra owners */
   function tabExtraOwners(settings) {
+    const canManage = !!settings.extra_owners_manage;
+    const realOwner = asObject(settings.real_owner);
     const owners = asArray(settings.extra_owners);
+    const intro =
+      '<p class="pc-sub">Extra Owners get the same access as the server owner for Zenith commands that Administrator alone cannot use, such as anti-nuke and automod protection settings. ' +
+      "Only the real server owner can see, add or remove them, the same as <code>/extraowner</code> in Discord. Bot owners and Extra Owners cannot change this list.</p>";
+    const ownerRow =
+      '<div class="switch-row"><div>' +
+        `<strong>${esc(realOwner.name || "Server owner")}</strong><small>Real owner, ID ${esc(realOwner.id || "")}</small>` +
+      '</div><div class="row-end">' + pill(true, "Owner", "") + "</div></div>";
+    if (!canManage) {
+      return (
+        `<div class="panel-card"><h3>${icon("crown")} Extra Owners</h3>` + intro +
+          `<div class="switch-list">${ownerRow}</div>` +
+          `<p class="dash-empty" style="margin-top:12px">${icon("lock")} Only the real server owner (${esc(realOwner.name || "the owner")}) can view and manage Extra Owners. Sign in with the owner account to change them.</p>` +
+        "</div>"
+      );
+    }
     const rows = owners.map((entry) =>
       '<div class="switch-row"><div>' +
-        `<strong>${esc(entry.name || "Unknown member")}</strong><small>ID ${esc(entry.id)}</small>` +
+        `<strong>${esc(entry.name || "Unknown member")}</strong><small>Extra Owner, ID ${esc(entry.id)}</small>` +
       '</div><div class="row-end">' +
         `<button type="button" class="btn btn-ghost btn-sm" data-action="eo-remove" data-user="${esc(entry.id)}">${icon("x")} Remove</button>` +
       "</div></div>"
     );
     return (
-      `<div class="panel-card"><h3>${icon("crown")} Extra Owners</h3>` +
-        '<p class="pc-sub">Extra Owners get owner-level access to Zenith commands in this server. Only the real server owner or a bot owner can add or remove them.</p>' +
-        `<div class="switch-list">${rows.length ? rows.join("") : '<p class="dash-empty">No Extra Owners set for this server.</p>'}</div>` +
+      `<div class="panel-card"><h3>${icon("crown")} Extra Owners</h3>` + intro +
+        `<div class="switch-list">${ownerRow}${rows.length ? rows.join("") : '<p class="dash-empty">No Extra Owners set for this server.</p>'}</div>` +
         '<div class="form-grid" style="margin-top:14px">' +
-          textField("eo_new", "Member ID", "", { placeholder: "123456789012345678", hint: "Copy the member's Discord ID with Developer Mode on." }) +
+          textField("eo_new", "Member ID", "", { placeholder: "123456789012345678", hint: "Copy the member's Discord ID with Developer Mode on. They must be in this server." }) +
           `<div class="field"><label>&nbsp;</label><button type="button" class="btn btn-primary btn-sm" data-action="eo-add">${icon("plus")} Add Extra Owner</button></div>` +
         "</div>" +
       "</div>"
     );
+  }
+
+  /* ---------------------------------------------------------- custom profile */
+  function tabCustomProfile(settings) {
+    const cp = asObject(settings.custom_profile);
+    const allowed = !!cp.allowed;
+    const bioMax = Number(cp.bio_max) || 190;
+    const avatar = cp.avatar_url
+      ? `<img class="cp-preview cp-avatar" id="cp_avatar_preview" src="${esc(cp.avatar_url)}" alt="Current bot avatar for this server">`
+      : '<div class="cp-preview cp-avatar cp-empty" id="cp_avatar_preview">Default</div>';
+    const banner = cp.has_banner
+      ? '<div class="cp-preview cp-banner cp-empty" id="cp_banner_preview">Custom banner set</div>'
+      : '<div class="cp-preview cp-banner cp-empty" id="cp_banner_preview">Default</div>';
+    const lock = allowed ? "" :
+      `<div class="premium-lock-note">${icon("lock")} <span><strong>Premium feature.</strong> This server needs Premium to change the bot's profile. ` +
+      "Ask the bot owner to activate it, then reload this page.</span></div>";
+    return (
+      `<div class="panel-card"><h3>${icon("sparkle")} Custom Profile ${pill(allowed, "Unlocked", "Premium")}</h3>` +
+        '<p class="pc-sub">Give Zenith its own avatar, banner and bio in this server only. Other servers keep the default profile. This is the same as <code>/premium avatar</code>, <code>/premium banner</code> and <code>/premium bio</code>.</p>' +
+        lock +
+        `<fieldset class="premium-fieldset"${allowed ? "" : " disabled"}>` +
+          '<div class="form-grid">' +
+            `<div class="field"><label for="cp_avatar">Avatar</label>${avatar}` +
+              '<input id="cp_avatar" type="file" accept="image/png,image/jpeg,image/gif,image/webp">' +
+              '<span class="field-hint">Square images work best. Large images are resized for you.</span></div>' +
+            `<div class="field"><label for="cp_banner">Banner</label>${banner}` +
+              '<input id="cp_banner" type="file" accept="image/png,image/jpeg,image/gif,image/webp">' +
+              '<span class="field-hint">A wide 16:9 image works best.</span></div>' +
+            textField("cp_bio", "Bio", cp.bio || "", { textarea: true, rows: 3, span: true, placeholder: "A short bio for this server.", hint: `Up to ${bioMax} characters. Leave empty to remove it.` }) +
+          "</div>" +
+          '<div class="row-end" style="margin-top:14px;gap:10px;flex-wrap:wrap">' +
+            `<button type="button" class="btn btn-primary btn-sm" data-action="cp-save">${icon("check")} Save profile</button>` +
+            `<button type="button" class="btn btn-ghost btn-sm" data-action="cp-reset">${icon("refresh")} Reset to default</button>` +
+          "</div>" +
+        "</fieldset>" +
+      "</div>"
+    );
+  }
+
+  function cpReadImage(file, width, height, type) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) return reject(new Error("Choose an image file."));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Could not read that image."));
+      reader.onload = () => {
+        const raw = String(reader.result);
+        // Animated GIFs keep their animation when small enough; everything else is resized.
+        if (file.type === "image/gif" && file.size <= 3 * 1024 * 1024) return resolve(raw);
+        const img = new Image();
+        img.onerror = () => reject(new Error("Could not open that image."));
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          const scale = Math.max(width / img.width, height / img.height);
+          const w = img.width * scale;
+          const h = img.height * scale;
+          ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+          resolve(canvas.toDataURL(type, 0.9));
+        };
+        img.src = raw;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function cpSave(button) {
+    const cp = asObject((state.cache[state.current] || {}).custom_profile);
+    if (!cp.allowed) return toast("Custom Profile needs Premium on this server.", "err");
+    const body = {};
+    const avatarInput = byId("cp_avatar");
+    const bannerInput = byId("cp_banner");
+    try {
+      if (avatarInput && avatarInput.files[0]) body.avatar = await cpReadImage(avatarInput.files[0], 512, 512, "image/png");
+      if (bannerInput && bannerInput.files[0]) body.banner = await cpReadImage(bannerInput.files[0], 1280, 720, "image/jpeg");
+    } catch (error) {
+      return toast((error && error.message) || "Could not use that image.", "err");
+    }
+    const bio = valueOf("cp_bio").trim();
+    if (bio.length > (Number(cp.bio_max) || 190)) return toast("The bio is too long.", "err");
+    if (bio !== String(cp.bio || "").trim()) body.bio = bio;
+    if (!Object.keys(body).length) return toast("Choose an image or change the bio first.", "err");
+    moreActionRequest(apiJson(guildPath("/profile"), { method: "POST", body }), button, (data) => (data && data.message) || "Profile updated.");
   }
 
   /* ---------------------------------------------------------------- premium */
@@ -576,6 +676,17 @@
       );
       return;
     }
+    if (action === "cp-save") {
+      cpSave(target);
+      return;
+    }
+    if (action === "cp-reset") {
+      const cp = asObject((state.cache[state.current] || {}).custom_profile);
+      if (!cp.allowed) return toast("Custom Profile needs Premium on this server.", "err");
+      if (!window.confirm("Reset Zenith's avatar, banner and bio in this server to the default?")) return;
+      moreActionRequest(apiJson(guildPath("/profile"), { method: "POST", body: { reset: true } }), target, "Profile reset to the default.");
+      return;
+    }
     if (action === "eo-add") {
       const targetId = valueOf("eo_new").trim();
       if (!/^\d{15,}$/.test(targetId)) return toast("Enter a valid member ID.", "err");
@@ -645,5 +756,15 @@
     el.panels.addEventListener("submit", handleMoreSubmit);
     el.panels.addEventListener("change", (event) => {
       if (event.target && event.target.id === "nt_platform") syncNotificationTypes();
+      const id = event.target && event.target.id;
+      if ((id === "cp_avatar" || id === "cp_banner") && event.target.files && event.target.files[0]) {
+        const preview = byId(id + "_preview");
+        const file = event.target.files[0];
+        if (preview && /^image\//.test(file.type)) {
+          const url = URL.createObjectURL(file);
+          if (preview.tagName === "IMG") preview.src = url;
+          else { preview.textContent = ""; preview.style.backgroundImage = `url(${url})`; preview.classList.add("cp-has-image"); }
+        }
+      }
     });
   }

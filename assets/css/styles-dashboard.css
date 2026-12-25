@@ -109,3 +109,14 @@
   .srv-invite-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .srv-invite-name small { white-space: normal; }
 }
+
+/* Premium-locked panels and the custom bot profile editor */
+.premium-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.premium-fieldset:disabled { opacity: .5; pointer-events: none; filter: grayscale(.4); }
+.premium-lock-note { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 14px; padding: 12px 14px; border: 1px solid rgba(242, 193, 78, .4); border-radius: var(--radius-sm); background: rgba(242, 193, 78, .08); color: var(--gold); font-size: .88rem; line-height: 1.5; }
+.premium-lock-note svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+.cp-preview { display: block; margin: 6px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-3) center / cover no-repeat; }
+.cp-avatar { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
+.cp-banner { width: 100%; max-width: 320px; aspect-ratio: 16 / 9; }
+.cp-empty { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: .8rem; }
+.cp-has-image { color: transparent; }
