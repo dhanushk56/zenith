@@ -537,6 +537,7 @@
     repairTopList("autoroles", role);
     repairTopList("ticket_staff_roles", role);
     repairTopList("xp_blacklist", channel);
+    repairTopList("media_only_channels", channel);
     repairTopList("xp_role_blacklist", role);
     repairMap("level_roles", role);
     repairMap("ticket_type_roles", role);

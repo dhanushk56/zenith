@@ -274,7 +274,7 @@
       Object.keys(full).forEach((key) => {
         if (JSON.stringify(full[key]) !== JSON.stringify(existing[key])) changed[key] = full[key];
       });
-      return { automod: changed };
+      return { automod: changed, media_only_channels: numericIds(selectedValues("am_media_channels")) };
     },
     logging() {
       const logging = {

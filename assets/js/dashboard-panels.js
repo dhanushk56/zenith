@@ -46,7 +46,11 @@
 
   function renderTabs() {
     if (!el.tabs) return;
-    el.tabs.innerHTML = TABS.map(
+    el.tabs.innerHTML =
+      '<label class="dash-tab-picker"><span>Module</span><select id="dashTabSelect" aria-label="Dashboard module">' +
+      TABS.map((tab) => `<option value="${tab.id}">${esc(tab.label)}</option>`).join("") +
+      "</select></label>" +
+      TABS.map(
       (tab) =>
         `<button type="button" class="dash-tab" data-tab="${tab.id}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
         `${icon(tab.icon)}<span>${esc(tab.label)}</span></button>`
@@ -56,6 +60,8 @@
   function switchTab(tab) {
     if (!TABS.some((item) => item.id === tab)) tab = "overview";
     state.tab = tab;
+    const tabSelect = document.getElementById("dashTabSelect");
+    if (tabSelect && tabSelect.value !== tab) tabSelect.value = tab;
     if (typeof scheduleMassPoll === "function") scheduleMassPoll();
     if (!el.tabs || !el.panels) return;
     $$(".dash-tab", el.tabs).forEach((button) => {
@@ -426,6 +432,10 @@
       `<div class="panel-card"><h3>${icon("users")} Global ignored channels</h3>` +
         '<p class="pc-sub">AutoMod does not touch messages in these channels. This applies to every AutoMod module.</p>' +
         channelChecks("am_ignored_channels", settings, asArray(automod.ignored_channels)) +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
+        `<p class="pc-sub">Messages without an attachment are deleted in these channels (members with Manage Messages are exempt). Up to ${Number(settings.media_only_limit) || 2} channels on this server; premium servers get 7.</p>` +
+        channelChecks("am_media_channels", settings, asArray(settings.media_only_channels)) +
       "</div>" +
       `<div class="panel-card"><h3>${icon("tag")} Global ignored roles</h3>` +
         '<p class="pc-sub">AutoMod does not touch messages from members with these roles. This applies to every AutoMod module.</p>' +

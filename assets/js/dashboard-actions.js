@@ -492,6 +492,9 @@
   if (el.reloadBtn) el.reloadBtn.addEventListener("click", reloadGuild);
 
   if (el.tabs) {
+    el.tabs.addEventListener("change", (event) => {
+      if (event.target && event.target.id === "dashTabSelect") switchTab(event.target.value);
+    });
     el.tabs.addEventListener("click", (event) => {
       const button = event.target.closest(".dash-tab");
       if (button) switchTab(button.dataset.tab);
