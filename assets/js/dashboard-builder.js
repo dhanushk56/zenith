@@ -375,7 +375,10 @@
       return { antinuke: Object.assign({}, extra, modeled) };
     },
     "media-only"() {
-      return { media_only_channels: numericIds(selectedValues("am_media_channels")) };
+      const ids = asArray(selectedValues("am_media_channels"))
+        .map((value) => String(value == null ? "" : value).trim())
+        .filter((value) => /^\d+$/.test(value) && value !== "0");
+      return { media_only_channels: ids };
     },
     counting() {
       const existing = asObject(getSettings().counting);
