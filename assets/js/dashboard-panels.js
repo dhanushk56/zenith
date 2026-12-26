@@ -104,6 +104,7 @@
       general: tabGeneral,
       welcome: tabWelcome,
       automod: tabAutomod,
+      "media-only": tabMediaOnly,
       logging: tabLogging,
       leveling: tabLeveling,
       tickets: tabTickets,
@@ -375,6 +376,21 @@
     );
   }
 
+  function tabMediaOnly(settings) {
+    const limit = Number(settings.media_only_limit) || 2;
+    const count = asArray(settings.media_only_channels).length;
+    return (
+      '<div class="tile-grid">' +
+        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 2 ? "Premium limit" : "Free limit. Premium servers get 7."}</div></div>` +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
+        '<p class="pc-sub">Messages without an attachment are deleted in these channels. Members with Manage Messages are exempt. In Discord: <code>/mediaonly set</code>, <code>delete</code>, <code>toggle</code> and <code>list</code>.</p>' +
+        channelChecks("am_media_channels", settings, asArray(settings.media_only_channels)) +
+      "</div>" +
+      saveActions("Save media-only channels")
+    );
+  }
+
   function tabAutomod(settings) {
     const automod = asObject(settings.automod);
     const punishments = asObject(automod.punishments);
@@ -432,10 +448,6 @@
       `<div class="panel-card"><h3>${icon("users")} Global ignored channels</h3>` +
         '<p class="pc-sub">AutoMod does not touch messages in these channels. This applies to every AutoMod module.</p>' +
         channelChecks("am_ignored_channels", settings, asArray(automod.ignored_channels)) +
-      "</div>" +
-      `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
-        `<p class="pc-sub">Messages without an attachment are deleted in these channels (members with Manage Messages are exempt). Up to ${Number(settings.media_only_limit) || 2} channels on this server; premium servers get 7.</p>` +
-        channelChecks("am_media_channels", settings, asArray(settings.media_only_channels)) +
       "</div>" +
       `<div class="panel-card"><h3>${icon("tag")} Global ignored roles</h3>` +
         '<p class="pc-sub">AutoMod does not touch messages from members with these roles. This applies to every AutoMod module.</p>' +

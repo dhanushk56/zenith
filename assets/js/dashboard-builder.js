@@ -274,7 +274,7 @@
       Object.keys(full).forEach((key) => {
         if (JSON.stringify(full[key]) !== JSON.stringify(existing[key])) changed[key] = full[key];
       });
-      return { automod: changed, media_only_channels: numericIds(selectedValues("am_media_channels")) };
+      return { automod: changed };
     },
     logging() {
       const logging = {
@@ -359,6 +359,9 @@
         event_config: events,
       };
       return { antinuke: Object.assign({}, extra, modeled) };
+    },
+    "media-only"() {
+      return { media_only_channels: numericIds(selectedValues("am_media_channels")) };
     },
     counting() {
       const existing = asObject(getSettings().counting);

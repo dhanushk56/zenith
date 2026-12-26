@@ -31,6 +31,7 @@
     { id: "general", label: "General", icon: "gear" },
     { id: "welcome", label: "Welcome", icon: "sparkle" },
     { id: "automod", label: "AutoMod", icon: "shield" },
+    { id: "media-only", label: "Media Only", icon: "layers" },
     { id: "logging", label: "Logging", icon: "book" },
     { id: "leveling", label: "Leveling", icon: "chart" },
     { id: "tickets", label: "Tickets", icon: "ticket" },
