@@ -63,7 +63,6 @@
     ["caps_filter", "Caps filter"],
     ["bad_words", "Bad words"],
     ["mention_limit", "Mention limit"],
-    ["media_only", "Media only"],
   ];
 
   const AUTOMOD_PUNISH = [

@@ -434,7 +434,7 @@
         channelChecks("am_ignored_channels", settings, asArray(automod.ignored_channels)) +
       "</div>" +
       `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
-        `<p class="pc-sub">Messages without an attachment are deleted in these channels and counted as AutoMod warnings (punishment and escalation are set in the table above; members with Manage Messages are exempt). Up to ${Number(settings.media_only_limit) || 2} channels on this server; premium servers get 7.</p>` +
+        `<p class="pc-sub">Messages without an attachment are deleted in these channels (members with Manage Messages are exempt). Up to ${Number(settings.media_only_limit) || 2} channels on this server; premium servers get 7.</p>` +
         channelChecks("am_media_channels", settings, asArray(settings.media_only_channels)) +
       "</div>" +
       `<div class="panel-card"><h3>${icon("tag")} Global ignored roles</h3>` +
