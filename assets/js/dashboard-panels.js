@@ -444,6 +444,14 @@
         '<div class="mod-head"><span>Filter</span><span>Punishment</span><span>Warn limit</span><span>Escalation</span></div>' +
         `<div class="mod-table">${moduleRows}</div>` +
       "</div>" +
+      `<div class="panel-card"><h3>${icon("globe")} Allowed and blocked links</h3>` +
+        '<p class="pc-sub">Used by the Anti-Links and Anti-Invite filters (they must be enabled above). Allowed entries are skipped. Blocked entries are always caught and win over allowed ones. One entry per line or separated by commas.</p>' +
+        '<div class="form-grid">' +
+          textField("am_allowed_links", "Allowed links", asArray(automod.allowed_links).join("\n"), { textarea: true, rows: 4, hint: "Domains or paths, like youtube.com or example.com/news. Subdomains are included." }) +
+          textField("am_blocked_links", "Blocked links", asArray(automod.blocked_links).join("\n"), { textarea: true, rows: 4, hint: "Always blocked, like bad-site.com." }) +
+          textField("am_allowed_invites", "Allowed invites", asArray(automod.allowed_invites).join("\n"), { textarea: true, rows: 4, hint: "Invite links or codes, like discord.gg/abc123." }) +
+          textField("am_blocked_invites", "Blocked invites", asArray(automod.blocked_invites).join("\n"), { textarea: true, rows: 4, hint: "Invites that are always blocked." }) +
+        "</div></div>" +
       autoModWhitelistSection(settings, automod) +
       `<div class="panel-card"><h3>${icon("users")} Global ignored channels</h3>` +
         '<p class="pc-sub">AutoMod does not touch messages in these channels. This applies to every AutoMod module.</p>' +

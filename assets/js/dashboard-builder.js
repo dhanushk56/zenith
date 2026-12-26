@@ -230,6 +230,16 @@
       const numericIds = (values) => asArray(values)
         .map((value) => String(value == null ? "" : value).trim())
         .filter((value) => /^\d+$/.test(value) && value !== "0");
+      const listOf = (id, invites) => {
+        const out = [];
+        valueOf(id).split(/[\s,;]+/).forEach((part) => {
+          let e = part.trim().toLowerCase().split("?")[0].split("#")[0];
+          if (invites) e = e.replace(/\/+$/, "").split("/").pop();
+          else e = e.replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/^\/+|\/+$/g, "");
+          if (e && out.indexOf(e) === -1) out.push(e);
+        });
+        return out.slice(0, 100);
+      };
       const punishments = {};
       const thresholds = {};
       const escalations = {};
@@ -262,6 +272,10 @@
         ignored_roles: numericIds(selectedValues("am_ignored_roles")),
         ignored_channels: numericIds(selectedValues("am_ignored_channels")),
         module_whitelist: moduleWhitelists,
+        allowed_links: listOf("am_allowed_links", false),
+        blocked_links: listOf("am_blocked_links", false),
+        allowed_invites: listOf("am_allowed_invites", true),
+        blocked_invites: listOf("am_blocked_invites", true),
         punishments: Object.assign({}, asObject(extra.punishments), punishments),
         warn_thresholds: Object.assign({}, asObject(extra.warn_thresholds), thresholds),
         escalations: Object.assign({}, asObject(extra.escalations), escalations),

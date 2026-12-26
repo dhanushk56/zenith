@@ -78,6 +78,7 @@
     "enabled", "anti_spam", "anti_invite", "anti_links", "caps_filter", "mention_limit",
     "bad_words", "log_channel", "ignored_roles", "ignored_channels", "module_whitelist",
     "punishments", "warn_thresholds", "escalations", "_reset_bad_words",
+    "allowed_links", "blocked_links", "allowed_invites", "blocked_invites",
   ];
 
   const LOG_EVENTS = [
