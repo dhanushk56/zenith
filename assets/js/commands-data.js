@@ -16,7 +16,7 @@ window.ZENITH_COMMANDS = [
 {"n":"mod roles","d":"List every role in the server, one page at a time.","c":"Moderation","p":"rolelist"},
 {"n":"mod setjailrole","d":"Set the jail role","c":"Moderation"},
 {"n":"mod setlog","d":"Set mod log channel","c":"Moderation"},
-{"n":"mod snipe","d":"Show the last 10 deleted messages in this server, one per page.","c":"Moderation"},
+{"n":"mod snipe","d":"Show the last 10 deleted messages in this server, one per page.","c":"Moderation","p":"snipe"},
 {"n":"mod slowmode","d":"Set slowmode (0 to disable)","c":"Moderation"},
 {"n":"mod unban","d":"Unban a user by ID","c":"Moderation","p":"unban"},
 {"n":"mod unjail","d":"Unjail a member","c":"Moderation"},
