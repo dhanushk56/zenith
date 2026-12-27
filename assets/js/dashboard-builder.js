@@ -268,6 +268,7 @@
         anti_links: checked("am_anti_links"),
         caps_filter: checked("am_caps_filter"),
         mention_limit: mentionOn ? parseIntOr("am_mention_limit", 5, 1, 50) : 1000000,
+        spam_similar_count: parseIntOr("am_spam_similar", 3, 2, 20),
         log_channel: nullableValue(valueOf("am_log_channel")),
         ignored_roles: numericIds(selectedValues("am_ignored_roles")),
         ignored_channels: numericIds(selectedValues("am_ignored_channels")),
@@ -319,10 +320,12 @@
       });
       return {
         leveling_enabled: checked("lv_enabled"),
+        level_role_replace: checked("lv_role_replace"),
         level_channel: nullableValue(valueOf("lv_channel")),
         level_roles: roles,
         xp_blacklist: selectedValues("lv_xp_bl"),
         xp_role_blacklist: selectedValues("lv_xp_rbl"),
+        xp_user_blacklist: parseIdList(valueOf("lv_xp_ubl")),
         level_up_config: cfg,
       };
     },
@@ -373,6 +376,18 @@
         event_config: events,
       };
       return { antinuke: Object.assign({}, extra, modeled) };
+    },
+    "server-stats"() {
+      const kind = valueOf("sc_type");
+      const create = [];
+      if (kind) create.push({ type: kind, goal: parseIntOr("sc_goal", 0, 0, 10000000), template: valueOf("sc_template").trim() });
+      return {
+        stat_counters: {
+          create,
+          remove: asArray(selectedValues("sc_remove")),
+          goal: parseIntOr("sc_goal_edit", 0, 0, 10000000),
+        },
+      };
     },
     "media-only"() {
       const ids = asArray(selectedValues("am_media_channels"))

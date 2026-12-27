@@ -495,6 +495,21 @@
     el.tabs.addEventListener("change", (event) => {
       if (event.target && event.target.id === "dashTabSelect") switchTab(event.target.value);
     });
+    el.tabs.addEventListener("input", (event) => {
+      if (!event.target || event.target.id !== "dashNavSearch") return;
+      const query = event.target.value.trim().toLowerCase();
+      let shown = 0;
+      $$(".dash-tab", el.tabs).forEach((button) => {
+        const match = !query || button.dataset.label.indexOf(query) !== -1;
+        button.hidden = !match;
+        if (match) shown += 1;
+      });
+      $$(".dash-nav-group", el.tabs).forEach((group) => {
+        group.hidden = !group.querySelector(".dash-tab:not([hidden])");
+      });
+      const empty = document.getElementById("dashNavEmpty");
+      if (empty) empty.hidden = shown > 0;
+    });
     el.tabs.addEventListener("click", (event) => {
       const button = event.target.closest(".dash-tab");
       if (button) switchTab(button.dataset.tab);

@@ -46,15 +46,28 @@
 
   function renderTabs() {
     if (!el.tabs) return;
+    const nav = TAB_GROUPS.map(([groupId, groupLabel]) => {
+      const items = TABS.filter((tab) => tab.group === groupId);
+      if (!items.length) return "";
+      return (
+        `<div class="dash-nav-group" data-group="${groupId}"><div class="dash-nav-title">${esc(groupLabel)}</div>` +
+        items.map((tab) =>
+          `<button type="button" class="dash-tab" data-tab="${tab.id}" data-label="${esc(tab.label.toLowerCase())}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
+          `${icon(tab.icon)}<span>${esc(tab.label)}</span></button>`
+        ).join("") +
+        "</div>"
+      );
+    }).join("");
     el.tabs.innerHTML =
       '<label class="dash-tab-picker"><span>Module</span><select id="dashTabSelect" aria-label="Dashboard module">' +
-      TABS.map((tab) => `<option value="${tab.id}">${esc(tab.label)}</option>`).join("") +
+      TAB_GROUPS.map(([groupId, groupLabel]) =>
+        `<optgroup label="${esc(groupLabel)}">` +
+        TABS.filter((tab) => tab.group === groupId).map((tab) => `<option value="${tab.id}">${esc(tab.label)}</option>`).join("") +
+        "</optgroup>"
+      ).join("") +
       "</select></label>" +
-      TABS.map(
-      (tab) =>
-        `<button type="button" class="dash-tab" data-tab="${tab.id}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
-        `${icon(tab.icon)}<span>${esc(tab.label)}</span></button>`
-    ).join("");
+      `<div class="dash-nav-search">${icon("search")}<input type="search" id="dashNavSearch" placeholder="Find a feature..." aria-label="Find a feature" autocomplete="off"></div>` +
+      `<div class="dash-nav-list" id="dashNavList">${nav}<p class="dash-nav-empty" id="dashNavEmpty" hidden>Nothing matches that search.</p></div>`;
   }
 
   function switchTab(tab) {
@@ -86,8 +99,13 @@
   function panelShell(tabId, body) {
     const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "custom-profile", "no-prefix"];
     const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : tabId === "mass-roles" ? "mass-roles" : viewOnly.indexOf(tabId) !== -1 ? "none" : "settings";
+    const meta = TABS.find((item) => item.id === tabId);
+    const intro = meta
+      ? `<div class="dash-intro"><div class="dash-intro-ico">${icon(meta.icon)}</div><div><h3>${esc(meta.label)}</h3><p>${esc(meta.desc || "")}</p></div></div>`
+      : "";
     return (
       `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
+      intro +
       body +
       "</form>"
     );
@@ -105,6 +123,7 @@
       welcome: tabWelcome,
       automod: tabAutomod,
       "media-only": tabMediaOnly,
+      "server-stats": tabServerStats,
       logging: tabLogging,
       leveling: tabLeveling,
       tickets: tabTickets,
@@ -192,7 +211,27 @@
       ["Forum auto-lock", Object.keys(asObject(settings.forum_auto_lock)).length > 0, "utilities"],
     ];
 
+    const steps = [
+      ["Set a welcome message", welcomeActive, "welcome", "Greet people when they join."],
+      ["Turn on AutoMod", automodOn && automodCount > 0, "automod", "Stop spam, invites and bad words automatically."],
+      ["Choose a logging channel", !!logging.enabled && !!logging.channel, "logging", "Keep a record of joins, edits and deletions."],
+      ["Protect the server with Anti-Nuke", !!antinuke.enabled, "antinuke", "Stops raids from trusted accounts."],
+      ["Enable leveling", !!settings.leveling_enabled, "leveling", "Reward active members with XP and roles."],
+      ["Add a support ticket panel", !!settings.ticket_category && asArray(settings.ticket_staff_roles).length > 0, "tickets", "Private help channels with staff."],
+    ];
+    const doneCount = steps.filter((step) => step[1]).length;
+    const checklist =
+      `<div class="panel-card"><h3>${icon("check-circle")} Getting started <span class="pill${doneCount === steps.length ? "" : " off"}">${doneCount}/${steps.length} done</span></h3>` +
+        '<p class="pc-sub">New to bots? Work through these in any order. Everything saves with the green button at the bottom of each page.</p>' +
+        '<div class="switch-list">' +
+          steps.map(([label, done, tab, hint]) =>
+            `<div class="switch-row"><div><strong>${done ? "Done: " : ""}${esc(label)}</strong><small class="row-hint">${esc(hint)}</small></div>` +
+            `<div class="row-end">${pill(done, "Done", "To do")}<button type="button" class="btn btn-ghost btn-sm" data-action="goto" data-tab="${tab}">${done ? "Review" : "Set up"}</button></div></div>`
+          ).join("") +
+        "</div></div>";
+
     return (
+      checklist +
       '<div class="tile-grid">' +
         tiles
           .map(
@@ -376,6 +415,52 @@
     );
   }
 
+  function tabServerStats(settings) {
+    const counters = asArray(settings.stat_counters);
+    const types = asArray(settings.stat_counter_types);
+    const board = asObject(settings.stat_leaderboard);
+    const hasGoal = counters.some((item) => item.type === "goal");
+    const table = (title, rows, suffix) =>
+      `<div class="field"><label>${esc(title)}</label>` +
+      (asArray(rows).length
+        ? '<ol class="lb-list">' + asArray(rows).map((row) => `<li><span>${esc(row.name)}</span><strong>${esc(formatNumber(row.value))}${esc(suffix || "")}</strong></li>`).join("") + "</ol>"
+        : '<p class="dash-empty">No activity recorded yet.</p>') +
+      "</div>";
+    const counterList = counters.length
+      ? '<div class="check-grid tall">' + counters.map((item) =>
+          `<label class="check-chip"><input type="checkbox" name="sc_remove" value="${esc(item.channel_id)}">` +
+          `<span>${esc(item.channel_name)} <small>(${esc(item.label)}${item.type === "goal" ? ", goal " + formatNumber(item.goal) : ""})</small></span></label>`
+        ).join("") + "</div>"
+      : '<p class="dash-empty">No counters yet. Add one below.</p>';
+    return (
+      '<div class="tile-grid">' +
+        `<div class="tile"><div class="tile-label">Counters</div><div class="tile-value cyan">${esc(counters.length + " / 10")}</div><div class="tile-sub">Voice channels that show a number</div></div>` +
+        `<div class="tile"><div class="tile-label">Messages (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_msgs || 0))}</div><div class="tile-sub">Tracked since the bot was updated</div></div>` +
+        `<div class="tile"><div class="tile-label">Voice hours (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_voice_hours || 0))}</div><div class="tile-sub">Time spent in voice channels</div></div>` +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("layers")} Counter channels</h3>` +
+        '<p class="pc-sub">Counters are locked voice channels whose name shows a live number, like <code>Members: 1,240</code>. They refresh about every 10 minutes because Discord limits channel renames. Tick a counter and press save to stop updating it (the channel itself stays until you delete it in Discord).</p>' +
+        counterList +
+      "</div>" +
+      `<div class="panel-card"><h3>${icon("plus")} Add a counter</h3><div class="form-grid">` +
+        `<div class="field"><label for="sc_type">What should it count?</label><select id="sc_type"><option value="">Do not add a counter</option>` +
+          types.map((item) => `<option value="${esc(item.value)}">${esc(item.label)}</option>`).join("") + "</select></div>" +
+        textField("sc_goal", "Goal (member goal counter only)", "", { type: "number", min: 1, max: 10000000, hint: "Shown as Member Goal: 420/1000." }) +
+        textField("sc_template", "Custom name (optional)", "", { span: true, hint: "Use {count} where the number goes, for example: Online now: {count}. Leave empty for the default name." }) +
+        (hasGoal ? textField("sc_goal_edit", "Change the member goal", "", { type: "number", min: 1, max: 10000000, hint: "Leave empty to keep the current goal." }) : "") +
+      "</div></div>" +
+      `<div class="panel-card"><h3>${icon("trophy")} Leaderboard preview</h3>` +
+        '<p class="pc-sub">The last 30 days. In Discord, <code>/leaderboard</code> shows this as an image with more views (voice, invites, levels).</p>' +
+        '<div class="form-grid">' +
+          table("Top members by messages", board.members_msgs) +
+          table("Top channels by messages", board.channels_msgs) +
+          table("Top members in voice", board.members_voice, " h") +
+          table("Top voice channels", board.channels_voice, " h") +
+        "</div></div>" +
+      saveActions("Save counters")
+    );
+  }
+
   function tabMediaOnly(settings) {
     const limit = Number(settings.media_only_limit) || 2;
     const count = asArray(settings.media_only_channels).length;
@@ -432,6 +517,10 @@
         textField("am_mention_limit", "Max mentions per message", mentionValue, {
           type: "number", min: 1, max: 50,
           hint: "Messages that mention more members than this are removed.",
+        }) +
+        textField("am_spam_similar", "Similar messages before Anti-Spam acts", String(automod.spam_similar_count || 3), {
+          type: "number", min: 2, max: 20,
+          hint: "When a member sends this many near-identical messages within 30 seconds, all of them are deleted.",
         }) +
         channelSelect("am_log_channel", "AutoMod log channel", automod.log_channel, settings, "Where AutoMod actions and escalations are logged.") +
         textField("am_bad_words", "Extra blocked words", words.join(", "), {
@@ -507,6 +596,7 @@
         '<p class="pc-sub">Members earn XP from messages on a cooldown. Use <code>/lv</code> in Discord to view ranks and leaderboards.</p>' +
         '<div class="switch-list">' +
           switchRow("lv_enabled", "Enable leveling", "Track XP and announce level-ups for this server.", !!settings.leveling_enabled) +
+          switchRow("lv_role_replace", "Replace previous level role", "Members keep only their highest level reward role. Lower reward roles are removed when they level up.", !!settings.level_role_replace) +
         "</div>" +
         '<div class="form-grid" style="margin-top:16px">' +
           channelSelect("lv_channel", "Level-up channel", settings.level_channel, settings, "Leave empty to post level-up messages in the channel where the member chatted.") +
@@ -521,6 +611,7 @@
         '<div class="form-grid">' +
           `<div class="field span-2"><label>Channels without XP</label>${channelChecks("lv_xp_bl", settings, asArray(settings.xp_blacklist))}</div>` +
           `<div class="field span-2"><label>Roles without XP</label>${roleChecks("lv_xp_rbl", settings, asArray(settings.xp_role_blacklist))}</div>` +
+          textField("lv_xp_ubl", "Users without XP", asArray(settings.xp_user_blacklist).join(", "), { span: true, textarea: true, rows: 2, hint: "User IDs, separated by commas or new lines. They keep their current XP but earn no more." }) +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("sparkle")} Level-up message</h3>` +
         '<p class="pc-sub">Placeholders: <code>{user}</code>, <code>{level}</code>, <code>{xp}</code>, <code>{xp_needed}</code>, <code>{rank}</code>, <code>{server}</code>.</p>' +
