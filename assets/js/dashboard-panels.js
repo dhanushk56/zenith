@@ -21,9 +21,10 @@
         const name = guild.name || "Server ••••" + id.slice(-4);
         const avatar = guildAvatarHtml(guild);
         return (
-          `<button type="button" class="srv-btn${id === state.current ? " active" : ""}" data-guild="${esc(id)}">` +
+          `<button type="button" class="srv-btn srv-card${id === state.current ? " active" : ""}" data-guild="${esc(id)}">` +
             `<span class="srv-avatar">${avatar}</span>` +
-            `<span style="min-width:0"><strong>${esc(name)}</strong><small>ID ${esc(id)}</small></span>` +
+            `<span class="srv-card-text"><strong>${esc(name)}</strong><small>Open dashboard</small></span>` +
+            `<span class="srv-card-go">${icon("arrow-right")}</span>` +
           `</button>`
         );
       })
@@ -73,6 +74,7 @@
   function switchTab(tab) {
     if (!TABS.some((item) => item.id === tab)) tab = "overview";
     state.tab = tab;
+    saveLast({ tab });
     const tabSelect = document.getElementById("dashTabSelect");
     if (tabSelect && tabSelect.value !== tab) tabSelect.value = tab;
     if (typeof scheduleMassPoll === "function") scheduleMassPoll();

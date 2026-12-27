@@ -83,7 +83,7 @@
 
   function showInviteOnlyState(hasInviteServers, inviteLoaded) {
     const connect = $("#dashConnect");
-    const app = $("#dashApp");
+    const app = $("#dashPicker");
     if (!app || !app.hidden) return;
     if (connect) connect.hidden = true;
     app.hidden = false;
@@ -239,9 +239,10 @@
   function checkState() {
     const user = auth.user;
     const app = $("#dashApp");
+    const picker = $("#dashPicker");
     const error = $("#connectError");
     const key = user
-      ? [user.id, app && !app.hidden ? "open" : "closed", error ? error.textContent : ""].join("|")
+      ? [user.id, (app && !app.hidden) || (picker && !picker.hidden) ? "open" : "closed", error ? error.textContent : ""].join("|")
       : "anonymous";
     if (key === lastKey) return;
     lastKey = key;

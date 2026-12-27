@@ -173,6 +173,9 @@
   const el = {
     connect: $("#dashConnect"),
     app: $("#dashApp"),
+    picker: $("#dashPicker"),
+    switchBtn: $("#switchServerBtn"),
+    pickerDisconnectBtn: $("#pickerDisconnectBtn"),
     form: $("#connectForm"),
     connectError: $("#connectError"),
     connectBtn: $("#connectBtn"),
@@ -347,12 +350,43 @@
   /* ------------------------------------------------------------ view state */
   function showConnect() {
     el.app.hidden = true;
+    if (el.picker) el.picker.hidden = true;
     el.connect.hidden = false;
   }
 
   function showApp() {
     el.connect.hidden = true;
+    if (el.picker) el.picker.hidden = true;
     el.app.hidden = false;
+  }
+
+  function showPicker() {
+    el.connect.hidden = true;
+    el.app.hidden = true;
+    if (el.picker) el.picker.hidden = false;
+    renderGuildList();
+    window.scrollTo({ top: 0 });
+  }
+
+  /* Remember the last server and page so a restarted tab comes back to it. */
+  const LAST_KEY = "zenith.dash.last";
+
+  function readLast() {
+    try {
+      const data = JSON.parse(localStorage.getItem(LAST_KEY) || "null");
+      return data && typeof data === "object" ? data : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveLast(patch) {
+    if (!state.user) return;
+    try {
+      const current = readLast();
+      const base = current && current.user === state.user.id ? current : { user: state.user.id };
+      localStorage.setItem(LAST_KEY, JSON.stringify(Object.assign(base, patch)));
+    } catch (_) {}
   }
 
   function setConnectError(message) {
@@ -443,9 +477,14 @@
     state.current = null;
     state.tab = "overview";
     state.giveaways = {};
-    showApp();
     document.dispatchEvent(new Event("zenith:refresh-stats"));
-    await selectGuild(ids[0]);
+    const last = readLast();
+    if (last && last.user === state.user.id && last.guild && ids.indexOf(String(last.guild)) !== -1) {
+      showApp();
+      await selectGuild(String(last.guild), last.tab);
+    } else {
+      showPicker();
+    }
   }
 
   async function bootWithUser(user) {
@@ -593,12 +632,14 @@
     } catch (_) {}
   }
 
-  async function selectGuild(id) {
+  async function selectGuild(id, tab) {
     const guildId = String(id);
     state.current = guildId;
-    state.tab = "overview";
+    state.tab = TABS.some((item) => item.id === tab) ? tab : "overview";
     state.appEdit = null;
     state.appsError = "";
+    showApp();
+    saveLast({ guild: guildId, tab: state.tab });
     renderGuildList();
 
     if (!state.cache[guildId]) {
@@ -617,6 +658,9 @@
         }
         toast((error && error.message) || "Could not load this server.", "err");
         el.name.textContent = "Could not load server";
+        state.current = null;
+        saveLast({ guild: null });
+        showPicker();
         return;
       }
     }

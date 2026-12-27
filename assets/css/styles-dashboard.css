@@ -163,3 +163,19 @@
   .dash-nav .dash-tab-picker select { max-width: none; }
   .dash-nav-search, .dash-nav-list { display: none; }
 }
+
+/* ---- server selector gate ---- */
+.dash-picker { max-width: 920px; margin: 0 auto; padding: 18px 0 40px; display: grid; gap: 22px; }
+.dash-picker-head { text-align: center; }
+.dash-picker-head h2 { font-size: 1.6rem; letter-spacing: -.01em; }
+.dash-picker-head p { color: var(--faint); margin-top: 6px; font-size: .92rem; }
+.srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.srv-grid .srv-card { padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: linear-gradient(180deg, rgba(13, 34, 62, .74), rgba(6, 18, 36, .8)); }
+.srv-grid .srv-card:hover { border-color: rgba(70, 194, 248, .4); transform: translateY(-2px); }
+.srv-grid .srv-card .srv-avatar { width: 46px; height: 46px; border-radius: 13px; font-size: .95rem; }
+.srv-card-text { min-width: 0; flex: 1; }
+.srv-card-go { color: var(--cyan); display: grid; place-items: center; }
+.srv-card-go .ico { width: 18px; height: 18px; }
+.srv-grid .srv-empty { grid-column: 1 / -1; text-align: center; color: var(--faint); }
+.dash-picker-foot { display: flex; justify-content: center; }
+.side-switch { width: 100%; justify-content: center; margin-bottom: 4px; }

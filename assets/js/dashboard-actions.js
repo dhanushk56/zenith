@@ -490,6 +490,16 @@
     });
   }
   if (el.reloadBtn) el.reloadBtn.addEventListener("click", reloadGuild);
+  if (el.switchBtn) {
+    el.switchBtn.addEventListener("click", () => {
+      state.current = null;
+      saveLast({ guild: null });
+      showPicker();
+    });
+  }
+  if (el.pickerDisconnectBtn && el.disconnectBtn) {
+    el.pickerDisconnectBtn.addEventListener("click", () => el.disconnectBtn.click());
+  }
 
   if (el.tabs) {
     el.tabs.addEventListener("change", (event) => {
