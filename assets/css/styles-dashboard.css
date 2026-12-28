@@ -179,3 +179,7 @@
 .srv-grid .srv-empty { grid-column: 1 / -1; text-align: center; color: var(--faint); }
 .dash-picker-foot { display: flex; justify-content: center; }
 .side-switch { width: 100%; justify-content: center; margin-bottom: 4px; }
+
+.tier-block { margin-top: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(120, 178, 235, .04); }
+.tier-block.current { border-color: rgba(70, 194, 248, .5); background: rgba(70, 194, 248, .08); }
+.tier-block .feature-list { margin-top: 6px; }

@@ -422,6 +422,8 @@
     const types = asArray(settings.stat_counter_types);
     const board = asObject(settings.stat_leaderboard);
     const hasGoal = counters.some((item) => item.type === "goal");
+    const counterLimit = Number(settings.stat_counter_limit) || 0;
+    const locked = counterLimit <= 0;
     const table = (title, rows, suffix) =>
       `<div class="field"><label>${esc(title)}</label>` +
       (asArray(rows).length
@@ -436,7 +438,7 @@
       : '<p class="dash-empty">No counters yet. Add one below.</p>';
     return (
       '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Counters</div><div class="tile-value cyan">${esc(counters.length + " / 10")}</div><div class="tile-sub">Voice channels that show a number</div></div>` +
+        `<div class="tile"><div class="tile-label">Counters</div><div class="tile-value cyan">${esc(counters.length + " / " + counterLimit)}</div><div class="tile-sub">${locked ? "Needs Tier 1 premium or higher" : "Voice channels that show a number"}</div></div>` +
         `<div class="tile"><div class="tile-label">Messages (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_msgs || 0))}</div><div class="tile-sub">Tracked since the bot was updated</div></div>` +
         `<div class="tile"><div class="tile-label">Voice hours (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_voice_hours || 0))}</div><div class="tile-sub">Time spent in voice channels</div></div>` +
       "</div>" +
@@ -444,7 +446,10 @@
         '<p class="pc-sub">Counters are locked voice channels whose name shows a live number, like <code>Members: 1,240</code>. They refresh about every 10 minutes because Discord limits channel renames. Tick a counter and press save to stop updating it (the channel itself stays until you delete it in Discord).</p>' +
         counterList +
       "</div>" +
-      `<div class="panel-card"><h3>${icon("plus")} Add a counter</h3><div class="form-grid">` +
+      (locked
+        ? `<div class="panel-card"><h3>${icon("lock")} Counters are a premium feature</h3><p class="pc-sub">Counter channels need Tier 1 premium or higher. Run <code>/premium perks</code> in Discord to see what each tier unlocks.</p></div>`
+        : "") +
+      `<div class="panel-card"${locked ? ' hidden' : ""}><h3>${icon("plus")} Add a counter</h3><div class="form-grid">` +
         `<div class="field"><label for="sc_type">What should it count?</label><select id="sc_type"><option value="">Do not add a counter</option>` +
           types.map((item) => `<option value="${esc(item.value)}">${esc(item.label)}</option>`).join("") + "</select></div>" +
         textField("sc_goal", "Goal (member goal counter only)", "", { type: "number", min: 1, max: 10000000, hint: "Shown as Member Goal: 420/1000." }) +
@@ -464,11 +469,11 @@
   }
 
   function tabMediaOnly(settings) {
-    const limit = Number(settings.media_only_limit) || 2;
+    const limit = Number(settings.media_only_limit) || 0;
     const count = asArray(settings.media_only_channels).length;
     return (
       '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 2 ? "Premium limit" : "Free limit. Premium servers get 7."}</div></div>` +
+        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 0 ? "Your plan's limit. Tier 4 gets 7." : "Needs Tier 3 premium or higher (3 channels, Tier 4 gets 7)."}</div></div>` +
       "</div>" +
       `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
         '<p class="pc-sub">Messages without an attachment are deleted in these channels. Members with Manage Messages are exempt. In Discord: <code>/mediaonly set</code>, <code>delete</code>, <code>toggle</code> and <code>list</code>.</p>' +

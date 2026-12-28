@@ -464,7 +464,8 @@
   function tabPremium(settings) {
     const premium = asObject(settings.premium);
     const active = !!premium.active;
-    const perks = asArray(premium.perks);
+    const tiers = asArray(premium.tiers);
+    const currentTier = Number(premium.tier || 0);
     const limits = asObject(premium.limits);
     const limitRows = Object.keys(limits).map((key) => {
       const value = limits[key];
@@ -473,14 +474,18 @@
     });
     return (
       `<div class="panel-card"><h3>${icon("star")} Premium</h3>` +
-        `<p class="pc-sub">Status for this server: ${pill(active, "Premium", "Free")}</p>` +
+        `<p class="pc-sub">Plan for this server: ${pill(active, esc(premium.tier_name || "Premium"), "Free")}</p>` +
         '<div class="switch-list">' +
           `<div class="switch-row"><div><strong>Expires</strong></div><div class="row-end"><span>${esc(active ? moreExpiry(premium.expires_at) : "—")}</span></div></div>` +
           (premium.granted_by ? `<div class="switch-row"><div><strong>Granted by</strong></div><div class="row-end"><code>${esc(premium.granted_by)}</code></div></div>` : "") +
         "</div>" +
-        (perks.length
-          ? '<h3 style="margin-top:18px">' + icon("crown") + ' Premium perks</h3><ul class="feature-list">' +
-            perks.map((perk) => `<li>${md(perk)}</li>`).join("") + "</ul>"
+        (tiers.length
+          ? '<h3 style="margin-top:18px">' + icon("crown") + " What each tier unlocks</h3>" +
+            '<p class="pc-sub">Every tier includes everything from the tiers below it.</p>' +
+            tiers.map((item) =>
+              `<div class="tier-block${item.tier === currentTier ? " current" : ""}"><strong>${esc(item.name)}${item.tier === currentTier ? " (this server)" : ""}</strong>` +
+              '<ul class="feature-list">' + asArray(item.perks).map((perk) => `<li>${md(perk)}</li>`).join("") + "</ul></div>"
+            ).join("")
           : "") +
       "</div>" +
       `<div class="panel-card"><h3>${icon("sliders")} Current limits</h3><div class="switch-list">${limitRows.join("")}</div>` +
