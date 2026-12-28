@@ -473,7 +473,7 @@
     const count = asArray(settings.media_only_channels).length;
     return (
       '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 0 ? "Your plan's limit. Tier 4 gets 7." : "Needs Tier 3 premium or higher (3 channels, Tier 4 gets 7)."}</div></div>` +
+        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 0 ? "Your plan's limit. Tier 4 gets 7." : "Premium only: 1 channel at Tier 1, up to 7 at Tier 4."}</div></div>` +
       "</div>" +
       `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
         '<p class="pc-sub">Messages without an attachment are deleted in these channels. Members with Manage Messages are exempt. In Discord: <code>/mediaonly set</code>, <code>delete</code>, <code>toggle</code> and <code>list</code>.</p>' +

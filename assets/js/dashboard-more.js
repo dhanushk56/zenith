@@ -480,8 +480,9 @@
           (premium.granted_by ? `<div class="switch-row"><div><strong>Granted by</strong></div><div class="row-end"><code>${esc(premium.granted_by)}</code></div></div>` : "") +
         "</div>" +
         (tiers.length
-          ? '<h3 style="margin-top:18px">' + icon("crown") + " What each tier unlocks</h3>" +
-            '<p class="pc-sub">Every tier includes everything from the tiers below it.</p>' +
+          ? '<h3 style="margin-top:18px">' + icon("crown") + " Limits by tier</h3>" +
+            '<p class="pc-sub">Every tier has every premium feature. The limits grow from Tier 1 to Tier 4.</p>' +
+            `<div class="tier-block"><strong>Every tier includes</strong><ul class="feature-list">${asArray(premium.features).map((perk) => `<li>${md(perk)}</li>`).join("")}</ul></div>` +
             tiers.map((item) =>
               `<div class="tier-block${item.tier === currentTier ? " current" : ""}"><strong>${esc(item.name)}${item.tier === currentTier ? " (this server)" : ""}</strong>` +
               '<ul class="feature-list">' + asArray(item.perks).map((perk) => `<li>${md(perk)}</li>`).join("") + "</ul></div>"
