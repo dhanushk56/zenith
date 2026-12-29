@@ -380,7 +380,7 @@
   function tabCustomProfile(settings) {
     const cp = asObject(settings.custom_profile);
     const allowed = !!cp.allowed;
-    const bioMax = Number(cp.bio_max) || 190;
+    const bioMax = Number(cp.bio_max) || 400;
     const avatar = cp.avatar_url
       ? `<img class="cp-preview cp-avatar" id="cp_avatar_preview" src="${esc(cp.avatar_url)}" alt="Current bot avatar for this server">`
       : '<div class="cp-preview cp-avatar cp-empty" id="cp_avatar_preview">Default</div>';
@@ -454,7 +454,7 @@
       return toast((error && error.message) || "Could not use that image.", "err");
     }
     const bio = valueOf("cp_bio").trim();
-    if (bio.length > (Number(cp.bio_max) || 190)) return toast("The bio is too long.", "err");
+    if (bio.length > (Number(cp.bio_max) || 400)) return toast("The bio is too long.", "err");
     if (bio !== String(cp.bio || "").trim()) body.bio = bio;
     if (!Object.keys(body).length) return toast("Choose an image or change the bio first.", "err");
     moreActionRequest(apiJson(guildPath("/profile"), { method: "POST", body }), button, (data) => (data && data.message) || "Profile updated.");
@@ -481,7 +481,7 @@
         "</div>" +
         (tiers.length
           ? '<h3 style="margin-top:18px">' + icon("crown") + " Limits by tier</h3>" +
-            '<p class="pc-sub">Every tier has every premium feature. The limits grow from Tier 1 to Tier 4.</p>' +
+            '<p class="pc-sub">Limits grow from Tier 1 to Tier 4. Welcome customization, the custom bot profile and priority support switch on at higher tiers.</p>' +
             `<div class="tier-block"><strong>Every tier includes</strong><ul class="feature-list">${asArray(premium.features).map((perk) => `<li>${md(perk)}</li>`).join("")}</ul></div>` +
             tiers.map((item) =>
               `<div class="tier-block${item.tier === currentTier ? " current" : ""}"><strong>${esc(item.name)}${item.tier === currentTier ? " (this server)" : ""}</strong>` +

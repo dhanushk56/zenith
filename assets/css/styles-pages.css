@@ -941,3 +941,10 @@
   .cmp-table tbody tr:last-child td:first-child { border-bottom: 0; }
 }
 
+
+/* Premium: Free + four tiers in one row */
+.plan-grid.plan-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.plan-grid-5 .plan-card { padding: 26px 18px; }
+.plan-grid-5 .plan-list { gap: 9px; font-size: .84rem; }
+@media (max-width: 1180px) { .plan-grid.plan-grid-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .plan-grid.plan-grid-5 { grid-template-columns: minmax(0, 1fr); } }
