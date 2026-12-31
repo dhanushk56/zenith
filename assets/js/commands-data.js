@@ -181,6 +181,8 @@ window.ZENITH_COMMANDS = [
 {"n":"invites resetall","d":"[OWNER] Reset ALL invite data for this server.","c":"Server Setup","p":"rstinva"},
 {"n":"invites setlogchannel","d":"Set the invite log channel.","c":"Server Setup"},
 {"n":"leaderboard","d":"Show the server leaderboard card: messages, voice, invites and levels.","c":"Server Setup","p":"lb"},
+{"n":"activity","d":"Rank the members of a role by activity, most to least, with pages. Pick the role from a list or pass one.","c":"Server Setup","p":"activity"},
+{"n":"chart","d":"[Premium] Chart server activity as pie, donut, bar, horizontal bar, double bar or line charts.","c":"Server Setup","p":"chart"},
 {"n":"counter create","d":"[Premium] Create a voice channel that shows a live number (members, bots, goal, roles...).","c":"Server Setup","p":"counter create"},
 {"n":"counter list","d":"Show this server's counters.","c":"Server Setup","p":"counter list"},
 {"n":"counter delete","d":"Stop updating a counter channel.","c":"Server Setup","p":"counter delete"},
