@@ -275,7 +275,7 @@
   function tabGiveaways(settings) {
     return (
       `<div class="panel-card"><h3>${icon("gift")} Active and past giveaways</h3>` +
-        '<p class="pc-sub">Giveaways run on the bot, so they keep working when this page is closed. Free servers can run 2 at once. Premium servers can run up to 5.</p>' +
+        `<p class="pc-sub">Giveaways run on the bot, so they keep working when this page is closed. Free servers can run 2 at once. <span class="premium-inline">${icon("crown", "premium-crown")}Premium servers can run up to 5.</span></p>` +
         `<div id="gwyList">${giveawayCardsHtml(settings)}</div>` +
       "</div>" +
       `<div class="panel-card"><h3>${icon("plus")} Start a giveaway</h3>` +

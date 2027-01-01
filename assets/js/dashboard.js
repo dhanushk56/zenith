@@ -41,7 +41,7 @@
     { id: "antinuke", group: "safety", label: "Anti-Nuke", icon: "shield-off", desc: "Protect the server from mass bans, channel deletions and other raids by trusted accounts." },
     { id: "moderation", group: "safety", label: "Moderation", icon: "gavel", desc: "Jail, mute and warning settings used by the moderation commands." },
     { id: "logging", group: "safety", label: "Logging", icon: "book", desc: "Choose which server events are written to a log channel." },
-    { id: "media-only", group: "safety", label: "Media Only", icon: "layers", desc: "Make channels where every message must include an image, video or file." },
+    { id: "media-only", group: "safety", label: "Media Only", icon: "layers", desc: "Make channels where every message must include an image, video or file.", premium: true },
     { id: "verification", group: "safety", label: "Verification", icon: "check-circle", desc: "Make new members verify before they can see the rest of the server." },
     { id: "reports", group: "safety", label: "Reports", icon: "alert", desc: "Where member reports, suggestions and bug reports are sent." },
     { id: "welcome", group: "community", label: "Welcome", icon: "sparkle", desc: "Greet new members with a message, a DM and automatic roles." },
@@ -61,9 +61,9 @@
     { id: "utilities", group: "tools", label: "Utilities", icon: "globe", desc: "Auto-translate, forum auto-lock and other helpers." },
     { id: "mass-roles", group: "tools", label: "Mass Roles", icon: "users", desc: "Give or remove a role for many members at once." },
     { id: "extra-owners", group: "bot", label: "Extra Owners", icon: "crown", desc: "People the server owner trusts with the bot's most sensitive settings." },
-    { id: "premium", group: "bot", label: "Premium", icon: "star", desc: "What premium unlocks and whether this server has it." },
-    { id: "custom-profile", group: "bot", label: "Custom Profile", icon: "sparkle", desc: "Give the bot its own name, avatar, banner and bio in this server (premium)." },
-    { id: "no-prefix", group: "bot", label: "No-Prefix", icon: "terminal", desc: "Members who can use commands without typing the prefix." },
+    { id: "premium", group: "bot", label: "Premium", icon: "star", desc: "What premium unlocks and whether this server has it.", premium: true },
+    { id: "custom-profile", group: "bot", label: "Custom Profile", icon: "sparkle", desc: "Give the bot its own name, avatar, banner and bio in this server (premium).", premium: true },
+    { id: "no-prefix", group: "bot", label: "No-Prefix", icon: "terminal", desc: "Members who can use commands without typing the prefix.", premium: true },
   ];
 
   const AUTOMOD_MODULES = [
@@ -748,9 +748,10 @@
   }
 
   /* -------------------------------------------------------- form fragments */
-  function fieldWrap(id, label, control, hint) {
+  function fieldWrap(id, label, control, hint, options = {}) {
+    const premium = options.premium === true;
     return (
-      `<div class="field"><label for="${id}">${esc(label)}</label>${control}` +
+      `<div class="field"><label for="${id}"${premium ? ' class="premium-label"' : ""}>${esc(label)}${premium ? icon("crown", "premium-crown") : ""}</label>${control}` +
       (hint ? `<span class="field-hint">${esc(hint)}</span>` : "") +
       "</div>"
     );
@@ -766,9 +767,16 @@
         (options.max != null ? ` max="${options.max}"` : "") +
         (options.step != null ? ` step="${options.step}"` : "") +
         ">";
+    const premium = options.premium === true;
+    const hint = options.hint ? esc(options.hint) : "";
+    const premiumHint = options.premiumHint
+      ? `<span class="premium-inline">${icon("crown", "premium-crown")}${esc(options.premiumHint)}</span>`
+      : "";
     return (
-      `<div class="field${span}"><label for="${id}">${esc(label)}</label>${control}` +
-      (options.hint ? `<span class="field-hint">${esc(options.hint)}</span>` : "") +
+      `<div class="field${span}"><label for="${id}"${premium ? ' class="premium-label"' : ""}>${esc(label)}${premium ? icon("crown", "premium-crown") : ""}</label>${control}` +
+      (hint || premiumHint
+        ? `<span class="field-hint">${hint}${hint && premiumHint ? " " : ""}${premiumHint}</span>`
+        : "") +
       "</div>"
     );
   }

@@ -135,9 +135,9 @@
       '<div class="form-grid" style="margin-top:14px">' +
         roleSelect("rr_role_" + suffix, "Role", "", settings, { hint: "Role given to members who use this option." }) +
         (button
-          ? textField("rr_label_" + suffix, "Button label", "", { maxlength: 80, placeholder: "Optional label. Defaults to the role name." }) +
-            textField("rr_emoji_" + suffix, "Button emoji", "", { placeholder: "Optional emoji" }) +
-            fieldWrap("rr_style_" + suffix, "Button style", plainSelect("rr_style_" + suffix, "secondary", [["primary", "Primary"], ["secondary", "Secondary"], ["success", "Success"], ["danger", "Danger"]]), "Color of the button.")
+          ? textField("rr_label_" + suffix, "Button label", "", { maxlength: 80, placeholder: "Optional label. Defaults to the role name.", premium: true }) +
+            textField("rr_emoji_" + suffix, "Button emoji", "", { placeholder: "Optional emoji", premium: true }) +
+            fieldWrap("rr_style_" + suffix, "Button style", plainSelect("rr_style_" + suffix, "secondary", [["primary", "Primary"], ["secondary", "Secondary"], ["success", "Success"], ["danger", "Danger"]]), "Color of the button.", { premium: true })
           : textField("rr_emoji_" + suffix, "Emoji", "", { placeholder: "😀 or <:name:id>", hint: "Members react with this emoji to get the role." })) +
         `<div class="field"><label>&nbsp;</label><button type="button" class="btn btn-primary btn-sm" data-action="rr-add-role" data-msg="${esc(suffix)}">${icon("plus")} Add role</button></div>` +
       "</div>"
@@ -147,10 +147,12 @@
   function rrPanelCard(settings, panel) {
     const data = asObject(panel);
     const channel = channelName(settings, data.channel_id) || "Deleted channel (" + (data.channel_id || "?") + ")";
-    const kindLabel = data.kind === "button" ? "Button panel" : "Reaction panel";
+    const kindLabel = data.kind === "button"
+      ? `<span class="premium-inline">${icon("crown", "premium-crown")}Button panel</span>`
+      : "Reaction panel";
     return (
       `<div class="panel-card"><h3>${icon("tag")} ${esc(data.title || "Role panel")}</h3>` +
-        `<p class="pc-sub">${esc(kindLabel)} in ${esc(channel)} · Message ID <code>${esc(data.message_id)}</code>${data.exclusive ? " · exclusive" : ""}</p>` +
+        `<p class="pc-sub">${kindLabel} in ${esc(channel)} · Message ID <code>${esc(data.message_id)}</code>${data.exclusive ? " · exclusive" : ""}</p>` +
         (data.description ? `<p class="pc-sub">${esc(data.description)}</p>` : "") +
         `<div class="switch-list">${rrRoleRows(settings, data)}</div>` +
         `<div class="card-actions"><button type="button" class="btn btn-danger btn-sm" data-action="rr-delete" data-msg="${esc(data.message_id)}">${icon("x")} Delete panel data</button></div>` +
@@ -165,11 +167,11 @@
     const cards = ids.map((id) => rrPanelCard(settings, panels[id])).join("");
     return (
       `<div class="panel-card"><h3>${icon("tag")} Role panels</h3>` +
-        '<p class="pc-sub">Reaction panels work on every server. Button panels need Premium. Members pick their own roles from the panel message.</p>' +
+        `<p class="pc-sub">Reaction panels work on every server. <span class="premium-inline">${icon("crown", "premium-crown")}Button panels need Premium.</span> Members pick their own roles from the panel message.</p>` +
       "</div>" +
       (ids.length ? cards : `<div class="panel-card"><p class="dash-empty">No role panels yet. Create one below, or use <code>/rr panel</code> in Discord.</p></div>`) +
       `<div class="panel-card"><h3>${icon("plus")} New role panel</h3>` +
-        '<p class="pc-sub">The bot posts the panel message in the channel you pick. Add roles to it from the cards above.</p>' +
+        `<p class="pc-sub">The bot posts the panel message in the channel you pick. Add roles to it from the cards above. <span class="premium-inline">${icon("crown", "premium-crown")}Button role panels are Premium.</span></p>` +
         '<div class="form-grid">' +
           channelSelect("rr_new_channel", "Channel", "", settings, "Where the panel message is posted.", "Choose channel") +
           fieldWrap("rr_new_kind", "Panel type", plainSelect("rr_new_kind", "reaction", [["reaction", "Reaction roles"], ["button", "Button roles (Premium)"]]), "How members pick a role.") +
@@ -391,7 +393,7 @@
       `<div class="premium-lock-note">${icon("lock")} <span><strong>Premium feature.</strong> This server needs Premium to change the bot's profile. ` +
       "Ask the bot owner to activate it, then reload this page.</span></div>";
     return (
-      `<div class="panel-card"><h3>${icon("sparkle")} Custom Profile ${pill(allowed, "Unlocked", "Premium")}</h3>` +
+      `<div class="panel-card"><h3 class="premium-title">${icon("sparkle")} Custom Profile${icon("crown", "premium-crown")} ${pill(allowed, "Unlocked", "Premium")}</h3>` +
         '<p class="pc-sub">Give Zenith its own avatar, banner and bio in this server only. Other servers keep the default profile. This is the same as <code>/premium avatar</code>, <code>/premium banner</code> and <code>/premium bio</code>.</p>' +
         lock +
         `<fieldset class="premium-fieldset"${allowed ? "" : " disabled"}>` +
@@ -473,14 +475,14 @@
       return `<div class="switch-row"><div><strong>${esc(key.replace(/_/g, " "))}</strong></div><div class="row-end">${pill(value === true || (typeof value === "number" && value > 0) || (typeof value === "string" && value !== ""), esc(text), "No")}</div></div>`;
     });
     return (
-      `<div class="panel-card"><h3>${icon("star")} Premium</h3>` +
+      `<div class="panel-card"><h3 class="premium-title">${icon("star")} Premium${icon("crown", "premium-crown")}</h3>` +
         `<p class="pc-sub">Plan for this server: ${pill(active, esc(premium.tier_name || "Premium"), "Free")}</p>` +
         '<div class="switch-list">' +
           `<div class="switch-row"><div><strong>Expires</strong></div><div class="row-end"><span>${esc(active ? moreExpiry(premium.expires_at) : "—")}</span></div></div>` +
           (premium.granted_by ? `<div class="switch-row"><div><strong>Granted by</strong></div><div class="row-end"><code>${esc(premium.granted_by)}</code></div></div>` : "") +
         "</div>" +
         (tiers.length
-          ? '<h3 style="margin-top:18px">' + icon("crown") + " Limits by tier</h3>" +
+          ? '<h3 class="premium-title" style="margin-top:18px">' + icon("crown", "premium-crown") + " Limits by tier</h3>" +
             '<p class="pc-sub">Limits grow from Tier 1 to Tier 4. Welcome customization, the custom bot profile and priority support switch on at higher tiers.</p>' +
             `<div class="tier-block"><strong>Every tier includes</strong><ul class="feature-list">${asArray(premium.features).map((perk) => `<li>${md(perk)}</li>`).join("")}</ul></div>` +
             tiers.map((item) =>
@@ -504,12 +506,12 @@
       ? (noprefix.expires_at == null ? "Permanent grant" : "Grant ends " + moreExpiry(noprefix.expires_at))
       : "No server grant";
     return (
-      `<div class="panel-card"><h3>${icon("terminal")} No-Prefix</h3>` +
+      `<div class="panel-card"><h3 class="premium-title">${icon("terminal")} No-Prefix${icon("crown", "premium-crown")}</h3>` +
         '<p class="pc-sub">When no-prefix is on, members can run Zenith commands in this server without typing the prefix.</p>' +
         '<div class="switch-list">' +
           `<div class="switch-row"><div><strong>Server no-prefix</strong><small>Current state for this server.</small></div><div class="row-end">${pill(enabled)}</div></div>` +
           `<div class="switch-row"><div><strong>Server grant</strong><small>Owner grants and Premium both allow no-prefix.</small></div><div class="row-end"><span>${esc(grant)}</span></div></div>` +
-          `<div class="switch-row"><div><strong>Premium no-prefix</strong><small>Included with Premium.</small></div><div class="row-end">${pill(!!noprefix.premium_allowed)}</div></div>` +
+          `<div class="switch-row"><div><strong class="premium-label">Premium no-prefix${icon("crown", "premium-crown")}</strong><small>Included with Premium.</small></div><div class="row-end">${pill(!!noprefix.premium_allowed)}</div></div>` +
         "</div>" +
         `<div class="form-actions"><button type="button" class="btn btn-primary" data-action="np-toggle"${canToggle ? "" : " disabled"}>${icon(enabled ? "x" : "check")} ${enabled ? "Turn no-prefix off" : "Turn no-prefix on"}</button></div>` +
         (canToggle ? "" : '<p class="pc-sub">This server has no no-prefix access. Ask the bot owner for a grant or activate Premium.</p>') +

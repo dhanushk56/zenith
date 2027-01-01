@@ -20,6 +20,7 @@
   --cyan-2: #1e8fe0;
   --cyan-3: #93e2ff;
   --gold: #f2c14e;
+  --premium-yellow: #ffe94a;
   --green: #4ad69a;
   --red: #f07878;
   --grad-cyan: linear-gradient(135deg, #8ce2ff 0%, #3cb6f4 46%, #1b82dd 100%);
@@ -300,6 +301,33 @@ html { color-scheme: dark; }
 .nav-drop-btn .ico { width: 14px; height: 14px; transition: transform .2s; }
 .nav-drop.open .nav-drop-btn .ico { transform: rotate(180deg); }
 .nav-drop-btn.is-active { color: #fff; background: rgba(70, 194, 248, .11); }
+/* Premium nav item: neon yellow, crown and a soft glow so it stands out */
+.nav-links > a.nav-premium {
+  gap: 6px;
+  color: var(--premium-yellow);
+  font-weight: 700;
+  text-shadow: 0 0 12px rgba(255, 233, 74, .45);
+  background: linear-gradient(135deg, rgba(255, 233, 74, .16), rgba(242, 193, 78, .06));
+  box-shadow: inset 0 0 0 1px rgba(255, 233, 74, .42), 0 0 20px -8px rgba(255, 233, 74, .75);
+}
+.nav-links > a.nav-premium:hover {
+  color: #fffde0;
+  background: linear-gradient(135deg, rgba(255, 233, 74, .28), rgba(242, 193, 78, .12));
+  box-shadow: inset 0 0 0 1px rgba(255, 233, 74, .75), 0 0 24px -6px rgba(255, 233, 74, .8);
+}
+.nav-links > a.nav-premium.is-active {
+  color: #1a1500;
+  text-shadow: none;
+  background: linear-gradient(135deg, #fff176 0%, #ffe94a 48%, #f2c14e 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), 0 0 26px -6px rgba(255, 233, 74, .9);
+}
+.nav-premium-crown {
+  width: 15px;
+  height: 15px;
+  color: var(--premium-yellow);
+  filter: drop-shadow(0 0 4px rgba(255, 233, 74, .95)) drop-shadow(0 0 9px rgba(255, 233, 74, .55));
+}
+.nav-links > a.nav-premium.is-active .nav-premium-crown { color: #4a3a00; filter: none; }
 .nav-menu {
   position: absolute;
   top: calc(100% + 10px);
@@ -330,7 +358,7 @@ html { color-scheme: dark; }
 }
 .nav-menu a:hover { color: #fff; background: rgba(120, 178, 235, .1); }
 .nav-actions { display: flex; align-items: center; gap: 10px; flex: none; }
-.nav-links > a.nav-cta-mobile { display: none; }
+.nav-links > a.nav-cta-mobile, .nav-links > a.nav-premium-bottom { display: none; }
 .nav-toggle {
   display: none;
   flex-direction: column;
@@ -542,6 +570,10 @@ html { color-scheme: dark; }
   }
   .nav.open .nav-links { opacity: 1; visibility: visible; transform: none; }
   .nav-links > a, .nav-drop-btn { padding: .8rem .9rem; font-size: .98rem; width: 100%; justify-content: space-between; }
+  /* Mobile menu: swap to the bottom Premium link (right above Add to Discord) and line it up left with the other links. */
+  .nav-links > a.nav-premium { justify-content: flex-start; }
+  .nav-links > a.nav-premium-top { display: none; }
+  .nav-links > a.nav-premium-bottom { display: inline-flex; }
   .nav-drop-menu, .nav-menu {
     position: static;
     opacity: 1;

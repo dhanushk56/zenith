@@ -53,8 +53,8 @@
       return (
         `<div class="dash-nav-group" data-group="${groupId}"><div class="dash-nav-title">${esc(groupLabel)}</div>` +
         items.map((tab) =>
-          `<button type="button" class="dash-tab" data-tab="${tab.id}" data-label="${esc(tab.label.toLowerCase())}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
-          `${icon(tab.icon)}<span>${esc(tab.label)}</span></button>`
+          `<button type="button" class="dash-tab${tab.premium ? " is-premium" : ""}" data-tab="${tab.id}" data-label="${esc((tab.label + (tab.premium ? " premium" : "")).toLowerCase())}" role="tab" aria-selected="false" id="dash-tab-${tab.id}">` +
+          `${icon(tab.icon)}<span>${esc(tab.label)}</span>${tab.premium ? icon("crown", "premium-crown") : ""}</button>`
         ).join("") +
         "</div>"
       );
@@ -63,7 +63,7 @@
       '<label class="dash-tab-picker"><span>Module</span><select id="dashTabSelect" aria-label="Dashboard module">' +
       TAB_GROUPS.map(([groupId, groupLabel]) =>
         `<optgroup label="${esc(groupLabel)}">` +
-        TABS.filter((tab) => tab.group === groupId).map((tab) => `<option value="${tab.id}">${esc(tab.label)}</option>`).join("") +
+        TABS.filter((tab) => tab.group === groupId).map((tab) => `<option value="${tab.id}">${tab.premium ? "👑 " : ""}${esc(tab.label)}</option>`).join("") +
         "</optgroup>"
       ).join("") +
       "</select></label>" +
@@ -76,7 +76,11 @@
     state.tab = tab;
     saveLast({ tab });
     const tabSelect = document.getElementById("dashTabSelect");
-    if (tabSelect && tabSelect.value !== tab) tabSelect.value = tab;
+    if (tabSelect) {
+      if (tabSelect.value !== tab) tabSelect.value = tab;
+      const selected = TABS.find((item) => item.id === tab);
+      tabSelect.classList.toggle("is-premium", !!(selected && selected.premium));
+    }
     if (typeof scheduleMassPoll === "function") scheduleMassPoll();
     if (!el.tabs || !el.panels) return;
     $$(".dash-tab", el.tabs).forEach((button) => {
@@ -102,8 +106,9 @@
     const viewOnly = ["reaction-roles", "notifications", "economy", "rules", "extra-owners", "premium", "custom-profile", "no-prefix"];
     const kind = tabId === "giveaways" ? "giveaway" : tabId === "embed" ? "embed" : tabId === "applications" ? "app-create" : tabId === "mass-roles" ? "mass-roles" : viewOnly.indexOf(tabId) !== -1 ? "none" : "settings";
     const meta = TABS.find((item) => item.id === tabId);
+    const premium = !!(meta && meta.premium);
     const intro = meta
-      ? `<div class="dash-intro"><div class="dash-intro-ico">${icon(meta.icon)}</div><div><h3>${esc(meta.label)}</h3><p>${esc(meta.desc || "")}</p></div></div>`
+      ? `<div class="dash-intro${premium ? " is-premium" : ""}"><div class="dash-intro-ico">${icon(meta.icon)}</div><div><h3>${esc(meta.label)}${premium ? icon("crown", "premium-crown") : ""}</h3><p>${esc(meta.desc || "")}</p></div></div>`
       : "";
     return (
       `<form class="dash-panel" data-panel="${tabId}" data-form="${kind}" data-section="${tabId}" id="tab-${tabId}" novalidate>` +
@@ -281,7 +286,8 @@
           }) +
           textField("g_prefix", "Server prefix", settings.prefix || "!!", {
             maxlength: 5,
-            hint: "Premium servers can add up to 5 prefixes. This form updates the main one.",
+            hint: "This form updates the main prefix.",
+            premiumHint: "Premium servers can add up to 5 prefixes.",
           }) +
         "</div></div>" +
       `<div class="panel-card"><h3>${icon("clock")} Support hours</h3>` +
@@ -438,18 +444,18 @@
       : '<p class="dash-empty">No counters yet. Add one below.</p>';
     return (
       '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Counters</div><div class="tile-value cyan">${esc(counters.length + " / " + counterLimit)}</div><div class="tile-sub">${locked ? "Needs Tier 1 premium or higher" : "Voice channels that show a number"}</div></div>` +
+        `<div class="tile"><div class="tile-label premium-label">Counters${icon("crown", "premium-crown")}</div><div class="tile-value cyan">${esc(counters.length + " / " + counterLimit)}</div><div class="tile-sub">${locked ? "Needs Tier 1 premium or higher" : "Voice channels that show a number"}</div></div>` +
         `<div class="tile"><div class="tile-label">Messages (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_msgs || 0))}</div><div class="tile-sub">Tracked since the bot was updated</div></div>` +
         `<div class="tile"><div class="tile-label">Voice hours (30 days)</div><div class="tile-value">${esc(formatNumber(board.total_voice_hours || 0))}</div><div class="tile-sub">Time spent in voice channels</div></div>` +
       "</div>" +
-      `<div class="panel-card"><h3>${icon("layers")} Counter channels</h3>` +
+      `<div class="panel-card"><h3 class="premium-title">${icon("layers")} Counter channels${icon("crown", "premium-crown")}</h3>` +
         '<p class="pc-sub">Counters are locked voice channels whose name shows a live number, like <code>Members: 1,240</code>. They refresh about every 10 minutes because Discord limits channel renames. Tick a counter and press save to stop updating it (the channel itself stays until you delete it in Discord).</p>' +
         counterList +
       "</div>" +
       (locked
-        ? `<div class="panel-card"><h3>${icon("lock")} Counters are a premium feature</h3><p class="pc-sub">Counter channels need Tier 1 premium or higher. Run <code>/premium perks</code> in Discord to see what each tier unlocks.</p></div>`
+        ? `<div class="panel-card"><h3 class="premium-title">${icon("lock")} Counters are a premium feature${icon("crown", "premium-crown")}</h3><p class="pc-sub">Counter channels need Tier 1 premium or higher. Run <code>/premium perks</code> in Discord to see what each tier unlocks.</p></div>`
         : "") +
-      `<div class="panel-card"${locked ? ' hidden' : ""}><h3>${icon("plus")} Add a counter</h3><div class="form-grid">` +
+      `<div class="panel-card"${locked ? ' hidden' : ""}><h3 class="premium-title">${icon("plus")} Add a counter${icon("crown", "premium-crown")}</h3><div class="form-grid">` +
         `<div class="field"><label for="sc_type">What should it count?</label><select id="sc_type"><option value="">Do not add a counter</option>` +
           types.map((item) => `<option value="${esc(item.value)}">${esc(item.label)}</option>`).join("") + "</select></div>" +
         textField("sc_goal", "Goal (member goal counter only)", "", { type: "number", min: 1, max: 10000000, hint: "Shown as Member Goal: 420/1000." }) +
@@ -473,9 +479,9 @@
     const count = asArray(settings.media_only_channels).length;
     return (
       '<div class="tile-grid">' +
-        `<div class="tile"><div class="tile-label">Media-only channels</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 0 ? "Your plan's limit. Tier 4 gets 7." : "Premium only: 1 channel at Tier 1, up to 7 at Tier 4."}</div></div>` +
+        `<div class="tile"><div class="tile-label premium-label">Media-only channels${icon("crown", "premium-crown")}</div><div class="tile-value cyan">${esc(count + " / " + limit)}</div><div class="tile-sub">${limit > 0 ? "Your plan's limit. Tier 4 gets 7." : "Premium only: 1 channel at Tier 1, up to 7 at Tier 4."}</div></div>` +
       "</div>" +
-      `<div class="panel-card"><h3>${icon("layers")} Media-only channels</h3>` +
+      `<div class="panel-card"><h3 class="premium-title">${icon("layers")} Media-only channels${icon("crown", "premium-crown")}</h3>` +
         '<p class="pc-sub">Messages without an attachment are deleted in these channels. Members with Manage Messages are exempt. In Discord: <code>/mediaonly set</code>, <code>delete</code>, <code>toggle</code> and <code>list</code>.</p>' +
         channelChecks("am_media_channels", settings, asArray(settings.media_only_channels)) +
       "</div>" +
