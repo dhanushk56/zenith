@@ -93,7 +93,8 @@
       );
     }).join("");
 
-    return (
+    const locked = settings.antinuke_manage === false;
+    const body = (
       `<div class="panel-card"><h3>${icon("shield-off")} Anti-Nuke protection</h3>` +
         '<p class="pc-sub">Anti-Nuke watches for mass destructive actions and punishes the member who does them. Keep your owner and trusted bots in the whitelist.</p>' +
         '<div class="switch-list">' +
@@ -125,7 +126,13 @@
         '<p class="pc-sub">Per-user and per-role whitelists, honeypot data and any other stored fields as JSON.</p>' +
         textField("an_extra", "Extra Anti-Nuke settings (JSON)", extraJson(anti, ANTINUKE_KNOWN), { span: true, textarea: true, rows: 7, mono: true }) +
       "</div>" +
-      saveActions("Save Anti-Nuke settings")
+      (locked ? "" : saveActions("Save Anti-Nuke settings"))
+    );
+    if (!locked) return body;
+    return (
+      `<div class="panel-card"><h3>${icon("lock")} Owner only</h3>` +
+        '<p class="pc-sub">Only the server owner, a designated Extra Owner or the bot owner can change Anti-Nuke, including who is whitelisted. You can look at the settings here, but they are read-only for you.</p></div>' +
+      `<fieldset disabled style="border:0;margin:0;padding:0;min-width:0">${body}</fieldset>`
     );
   }
 
