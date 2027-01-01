@@ -347,11 +347,24 @@
     const owners = asArray(settings.extra_owners);
     const intro =
       '<p class="pc-sub">Extra Owners get the same access as the server owner for Zenith commands that Administrator alone cannot use, such as anti-nuke and automod protection settings. ' +
-      "Only the real server owner can see, add or remove them, the same as <code>/extraowner</code> in Discord. Bot owners and Extra Owners cannot change this list.</p>";
+      "The server owner and Extra Owners can see this list. Only the real server owner can add or remove Extra Owners, the same as <code>/extraowner</code> in Discord.</p>";
     const ownerRow =
       '<div class="switch-row"><div>' +
         `<strong>${esc(realOwner.name || "Server owner")}</strong><small>Real owner, ID ${esc(realOwner.id || "")}</small>` +
       '</div><div class="row-end">' + pill(true, "Owner", "") + "</div></div>";
+    if (!canManage && settings.extra_owners_view) {
+      const viewRows = owners.map((entry) =>
+        '<div class="switch-row"><div>' +
+          `<strong>${esc(entry.name || "Unknown member")}</strong><small>Extra Owner, ID ${esc(entry.id)}</small>` +
+        "</div></div>"
+      );
+      return (
+        `<div class="panel-card"><h3>${icon("crown")} Extra Owners</h3>` + intro +
+          `<div class="switch-list">${ownerRow}${viewRows.length ? viewRows.join("") : '<p class="dash-empty">No Extra Owners set for this server.</p>'}</div>` +
+          `<p class="dash-empty" style="margin-top:12px">${icon("lock")} You can see this list, but only the real server owner (${esc(realOwner.name || "the owner")}) can add or remove Extra Owners.</p>` +
+        "</div>"
+      );
+    }
     if (!canManage) {
       return (
         `<div class="panel-card"><h3>${icon("crown")} Extra Owners</h3>` + intro +
