@@ -28,7 +28,6 @@ body { width: 100%; max-width: 100%; }
 .adv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stats-band { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.plan-grid:not(.plan-grid-5) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .prem-cmds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cmd-chip { flex-wrap: wrap; }
 .cmd-chip code { white-space: normal; overflow-wrap: anywhere; }
@@ -49,13 +48,9 @@ body { width: 100%; max-width: 100%; }
 }
 
 @media (max-width: 700px) {
-  .feature-grid, .adv-grid, .card-grid, .plan-grid, .plan-grid.plan-grid-5, .prem-cmds { grid-template-columns: minmax(0, 1fr); }
+  .feature-grid, .adv-grid, .card-grid, .prem-cmds { grid-template-columns: minmax(0, 1fr); }
   .stats-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-@media (max-width: 640px) {
-  .cmp-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
